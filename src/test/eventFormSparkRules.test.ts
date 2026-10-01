@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
 const emulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const projectId = "demo-dongbaek-forms";
@@ -12,7 +12,7 @@ const publicForm = (status = "open") => ({
   formId: "form-1", title: "가짜 교육", description: "테스트", eventDateTime: "", location: "",
   poster: null, activeRoundId: "round-1", activeVersionId: "version-1",
   fields: [{ id: "name", type: "name", title: "이름", visible: true, required: true, order: 0 }],
-  fieldIds: ["name"], publicAssetIds: ["asset-1"], applicationStartAt: null, applicationEndAt: null,
+  fieldIds: ["name"], requiredQuestionIds: ["name"], publicAssetIds: ["asset-1"], applicationStartAt: null, applicationEndAt: null,
   publicImageBytes: 4,
   status, completionMessage: "완료", duplicatePolicy: "warn", duplicateFieldId: "", updatedAt: new Date(),
   schemaVersion: 1, tokenHashVersion: "sha256",
@@ -20,7 +20,7 @@ const publicForm = (status = "open") => ({
 
 const submission = (uid: string, patch: Record<string, unknown> = {}) => ({
   formId: "form-1", roundId: "round-1", versionId: "version-1", tokenHash,
-  submitterUid: uid, answersBase64: Buffer.from(JSON.stringify({ name: "가짜 신청자" }), "utf8").toString("base64"), answerIds: ["name"], status: "submitted", submittedAt: serverTimestamp(), ...patch,
+  submitterUid: uid, answersBase64: Buffer.from(JSON.stringify({ name: "가짜 신청자" }), "utf8").toString("base64"), answerIds: ["name"], answeredQuestionIds: ["name"], status: "submitted", submittedAt: serverTimestamp(), ...patch,
 });
 
 describe.skipIf(!emulatorAvailable)("Spark 행사 폼 Firestore Rules", () => {
@@ -32,6 +32,7 @@ describe.skipIf(!emulatorAvailable)("Spark 행사 폼 Firestore Rules", () => {
     await environment.clearFirestore();
     await environment.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "eventFormPublic", tokenHash), publicForm());
+      await setDoc(doc(context.firestore(), "eventForms", "form-1"), { status: "open" });
       await setDoc(doc(context.firestore(), "eventFormImageBlobs", "asset-1"), { assetId: "asset-1", formId: "form-1", state: "active", contentType: "image/webp", dataBase64: "YWJj", encodedBytes: 4, width: 1, height: 1, alt: "가짜 이미지", createdBy: "admin-1", createdAt: new Date(), updatedAt: new Date(), publicTokenHash: tokenHash, versionId: "version-1" });
     });
   });
@@ -43,7 +44,11 @@ describe.skipIf(!emulatorAvailable)("Spark 행사 폼 Firestore Rules", () => {
   it("admin과 social_worker만 관리자 폼을 생성·조회할 수 있다", async () => {
     for (const role of ["admin", "social_worker"] as const) {
       const db = staffDb(role), uid = `${role}-1`, formId = `form-${role}`;
-      await assertSucceeds(setDoc(doc(db, "eventForms", formId), { ownerUid: uid, publicToken: "private-token", tokenHash: "hash", title: "폼", status: "draft", createdBy: uid, updatedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+      const slotNumber = role === "admin" ? 1 : 2;
+      const batch = writeBatch(db);
+      batch.set(doc(db, "eventFormSlots", String(slotNumber)), { formId, slotNumber, createdBy: uid, createdAt: serverTimestamp() });
+      batch.set(doc(db, "eventForms", formId), { slotNumber, ownerUid: uid, publicToken: "private-token", tokenHash: "hash", title: "폼", status: "draft", createdBy: uid, updatedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      await assertSucceeds(batch.commit());
       await assertSucceeds(getDoc(doc(db, "eventForms", formId)));
     }
     const general = environment.authenticatedContext("general-1").firestore();
@@ -184,5 +189,49 @@ describe.skipIf(!emulatorAvailable)("Spark 행사 폼 Firestore Rules", () => {
     await assertSucceeds(setDoc(doc(admin, "eventFormAuditLogs", "audit-1"), { formId: "form-1", actorUid: "admin-1", action: "draft_saved", details: {}, at: serverTimestamp() }));
     await assertFails(setDoc(doc(admin, "eventFormAuditLogs", "audit-2"), { formId: "form-1", actorUid: "other", action: "draft_saved", details: {}, at: serverTimestamp() }));
     await assertFails(setDoc(doc(admin, "eventFormAuditLogs", "audit-3"), { formId: "form-1", actorUid: "admin-1", action: "arbitrary", details: {}, at: serverTimestamp() }));
+  });
+  it("필수 문항 ID 누락·응답 ID 위조와 초기화 중 공개 조회·제출을 차단한다", async () => {
+    const anon = anonymousDb();
+    await assertFails(setDoc(doc(anon, "eventFormSubmissions", "round-1__anon-1"), submission("anon-1", { answeredQuestionIds: [] })));
+    await assertFails(setDoc(doc(anon, "eventFormSubmissions", "round-1__anon-1"), submission("anon-1", { answeredQuestionIds: ["foreign"] })));
+    await environment.withSecurityRulesDisabled(async (context) => updateDoc(doc(context.firestore(), "eventFormPublic", tokenHash), { status: "resetting" }));
+    await assertFails(getDoc(doc(anon, "eventFormPublic", tokenHash)));
+    await assertFails(setDoc(doc(anon, "eventFormSubmissions", "round-1__anon-1"), submission("anon-1")));
+  });
+  it("social_worker·무역할·익명은 초기화 작업 생성 및 종속자료 삭제 불가", async () => {
+    for (const db of [staffDb("social_worker"), environment.authenticatedContext("general").firestore(), anonymousDb()]) {
+      await assertFails(setDoc(doc(db, "eventFormResetJobs", "form-1"), { formId: "form-1", actorUid: "social_worker-1", status: "running", total: 1, deleted: 0 }));
+      await assertFails(deleteDoc(doc(db, "eventFormImageBlobs", "asset-1")));
+    }
+  });
+  it("admin 삭제는 자신의 resetting 폼만 허용하고 다른 슬롯은 보존", async () => {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), "eventForms", "form-1"), { status: "resetting" });
+      await setDoc(doc(context.firestore(), "eventFormResetJobs", "form-1"), { actorUid: "admin-1" });
+      await setDoc(doc(context.firestore(), "eventFormImageBlobs", "other-slot"), { formId: "other-form", state: "active" });
+      await setDoc(doc(context.firestore(), "eventForms", "other-form"), { status: "open" });
+    });
+    await assertSucceeds(deleteDoc(doc(staffDb(), "eventFormImageBlobs", "asset-1")));
+    await assertFails(deleteDoc(doc(staffDb(), "eventFormImageBlobs", "other-slot")));
+    await assertFails(deleteDoc(doc(staffDb("social_worker"), "eventFormVersions", "fake-version")));
+  });
+  it("세 번째 슬롯과 다른 역할의 슬롯 수정·초기화 직접 호출을 차단", async () => {
+    await assertFails(setDoc(doc(staffDb(), "eventFormSlots", "3"), { slotNumber: 3, formId: "third", createdBy: "admin-1", createdAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(staffDb("social_worker"), "eventForms", "form-1"), { status: "resetting", updatedBy: "social_worker-1", updatedAt: serverTimestamp() }));
+  });
+  it("기존 폼의 이름·고정 token·응답을 보존하며 슬롯에 명시적으로 연결한다", async () => {
+    const createdAt = new Date("2026-01-01T00:00:00Z");
+    await environment.withSecurityRulesDisabled(async (context) => setDoc(doc(context.firestore(), "eventForms", "form-1"), { title: "기존 가짜 폼", status: "open", publicToken: "synthetic-original", tokenHash, ownerUid: "admin-1", createdBy: "admin-1", createdAt }));
+    const db = staffDb();
+    await assertSucceeds(getDoc(doc(db, "eventFormPublic", tokenHash)));
+    const batch = writeBatch(db);
+    batch.set(doc(db, "eventFormSlots", "1"), { formId: "form-1", slotNumber: 1, createdBy: "admin-1", createdAt: serverTimestamp() });
+    batch.update(doc(db, "eventForms", "form-1"), { slotNumber: 1, updatedBy: "admin-1", updatedAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+    const data = (await getDoc(doc(db, "eventForms", "form-1"))).data()!;
+    expect(data.title).toBe("기존 가짜 폼");
+    expect(data.publicToken).toBe("synthetic-original");
+    expect(data.createdAt.toDate()).toEqual(createdAt);
+    await assertFails(updateDoc(doc(db, "eventFormSlots", "1"), { formId: "other-form" }));
   });
 });

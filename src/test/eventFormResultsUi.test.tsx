@@ -90,9 +90,9 @@ describe("과거 회차 결과 스냅샷 UI", () => {
     fireEvent.change(screen.getByLabelText("회차"), { target: { value: "round-old" } });
     await screen.findByRole("heading", { name: "과거 교육 제목" });
 
-    expect(screen.getByText(/2026-01-10 14:00/)).toBeInTheDocument();
-    expect(screen.getByText(/과거 교육실/)).toBeInTheDocument();
-    expect(screen.getByText("과거 교육 설명")).toBeInTheDocument();
+    expect(screen.getAllByText(/2026-01-10 14:00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/과거 교육실/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("과거 교육 설명").length).toBeGreaterThan(0);
     expect(screen.getByText("예상 40명 대비 제출률")).toBeInTheDocument();
     expect(screen.getByText("2.5%")).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((item) => item.textContent);

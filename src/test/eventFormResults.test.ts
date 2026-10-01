@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEventFormStatistics, buildEventFormSummaryRows, eventFormAnswerText, markDuplicateEventFormSubmissions, resolveEventFormPresentation, resolveEventFormResultFields } from "@/lib/eventFormResults";
+import { buildEventFormExportHeaders, buildEventFormStatistics, buildEventFormSummaryRows, eventFormAnswerText, markDuplicateEventFormSubmissions, resolveEventFormPresentation, resolveEventFormResultFields } from "@/lib/eventFormResults";
 import type { EventFormSlot, EventFormSubmission, EventFormVersion } from "@/types/eventForms";
 
 const currentForm: EventFormSlot = {
@@ -79,5 +79,14 @@ describe("행사 결과 회차 스냅샷", () => {
     expect(eventFormAnswerText(choiceField, malformed.answers.choice)).toBe("");
     expect(eventFormAnswerText(addressField, malformed.answers.address)).toBe("");
     expect(() => buildEventFormStatistics([choiceField], [malformed], 40)).not.toThrow();
+  });
+
+  it("응답이 0건이어도 회차 문항을 포함한 엑셀 머리글을 만든다", () => {
+    expect(buildEventFormExportHeaders([
+      { id: "name", type: "name", title: "신청자 이름", required: true, visible: true, order: 0 },
+      { id: "address", type: "address", title: "주소", required: false, visible: true, order: 1 },
+    ])).toEqual([
+      "제출 순번", "제출 시각", "신청자 이름", "주소 - 도로명주소", "주소 - 상세주소", "중복 경고", "관리자 메모", "응답 상태",
+    ]);
   });
 });

@@ -58,7 +58,8 @@ describe("event form scale", () => {
 
     expect(rows).toHaveLength(count);
     expect(rows[0]["연락처"]).toBe("01000000000");
-    expect(rows[count - 1]["주소"]).toContain("테스트로");
+    expect(rows[count - 1]["주소 - 도로명주소"]).toContain("테스트로");
+    expect(rows[count - 1]["주소 - 상세주소"]).toContain("호");
     expect(statistics.total).toBe(count);
     expect(statistics.submissionRate).toBe(Math.round(count / 400 * 1000) / 10);
     expect(statisticsElapsedMs + rowsElapsedMs).toBeLessThan(5_000);

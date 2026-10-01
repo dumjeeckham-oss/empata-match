@@ -93,5 +93,27 @@ export function buildEventFormStatistics(fields: EventFormField[], submissions: 
 }
 
 export function buildEventFormExportRows(fields: EventFormField[], submissions: EventFormSubmission[], dateFormatter: (value: unknown) => string) {
-  return submissions.map((submission) => ({ "제출 순번": submission.sequence, "제출 시각": dateFormatter(submission.submittedAt), ...Object.fromEntries(fields.map((field) => [field.title, sanitizeSpreadsheetCell(eventFormAnswerText(field, submission.answers[field.id]))])), "중복 경고": submission.duplicateWarning ? "확인 필요" : "", "관리자 메모": sanitizeSpreadsheetCell(submission.adminMemo || ""), "응답 상태": submission.status }));
+  return submissions.map((submission) => {
+    const answers = Object.fromEntries(fields.flatMap((field) => {
+      if (field.type !== "address") return [[field.title, sanitizeSpreadsheetCell(eventFormAnswerText(field, submission.answers[field.id]))]];
+      const value = submission.answers[field.id];
+      const address = value && typeof value === "object" && !Array.isArray(value) ? value as unknown as Record<string, unknown> : {};
+      return [
+        [`${field.title} - 도로명주소`, sanitizeSpreadsheetCell(address.roadAddress || "")],
+        [`${field.title} - 상세주소`, sanitizeSpreadsheetCell(address.detailAddress || "")],
+      ];
+    }));
+    return { "제출 순번": submission.sequence, "제출 시각": dateFormatter(submission.submittedAt), ...answers, "중복 경고": submission.duplicateWarning ? "확인 필요" : "", "관리자 메모": sanitizeSpreadsheetCell(submission.adminMemo || ""), "응답 상태": submission.status };
+  });
+}
+
+export function buildEventFormExportHeaders(fields: EventFormField[]): string[] {
+  return [
+    "제출 순번",
+    "제출 시각",
+    ...fields.flatMap((field) => field.type === "address" ? [`${field.title} - 도로명주소`, `${field.title} - 상세주소`] : [field.title]),
+    "중복 경고",
+    "관리자 메모",
+    "응답 상태",
+  ];
 }

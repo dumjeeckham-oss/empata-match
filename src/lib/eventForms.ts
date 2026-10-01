@@ -151,7 +151,7 @@ export function validateEventFormForPublishing(fields: EventFormField[]): string
 }
 
 function isEmpty(value: unknown): boolean {
-  return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+  return value === undefined || value === null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.length === 0);
 }
 
 function validateText(field: EventFormField, value: unknown): string | null {
@@ -185,7 +185,7 @@ function validateChoice(field: EventFormField, value: unknown): string | null {
   if (field.maxSelections && count > field.maxSelections) return `최대 ${field.maxSelections}개까지 선택할 수 있습니다.`;
   if (answer.otherSelected && !field.allowOther) return "기타 의견을 사용할 수 없는 문항입니다.";
   if (!answer.otherSelected && answer.otherText?.trim()) return "기타를 선택한 뒤 의견을 입력해주세요.";
-  if (answer.otherSelected && field.otherRequired && !answer.otherText?.trim()) return "기타 의견을 입력해주세요.";
+  if (answer.otherSelected && !answer.otherText?.trim()) return "기타 의견을 입력해주세요.";
   const otherMaxLength = Math.min(field.otherMaxLength || 1_000, 1_000);
   if (answer.otherText && answer.otherText.length > otherMaxLength) return `기타 의견은 최대 ${otherMaxLength}자까지 입력할 수 있습니다.`;
   return null;
@@ -222,7 +222,7 @@ export function validateEventFormAnswers(
       else if (field.max !== undefined && numeric > field.max) error = `${field.max} 이하로 입력해주세요.`;
     } else if (CHOICE_TYPES.has(field.type)) error = validateChoice(field, value);
     else if (field.type === "date") {
-      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) error = "올바른 날짜를 선택해주세요.";
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) error = "올바른 날짜를 선택해주세요.";
       else if (field.dateMin && value < field.dateMin) error = `${field.dateMin} 이후 날짜를 선택해주세요.`;
       else if (field.dateMax && value > field.dateMax) error = `${field.dateMax} 이전 날짜를 선택해주세요.`;
       else if (field.allowPast === false && value < today) error = "과거 날짜는 선택할 수 없습니다.";
@@ -238,7 +238,7 @@ export function validateEventFormAnswers(
       }
     } else if (field.type === "consent") {
       if (!value || typeof value !== "object") error = "동의 여부를 선택해주세요.";
-      else if (field.consentRequired && !(value as { agreed?: boolean }).agreed) error = "필수 동의 항목에 동의해주세요.";
+      else if ((field.required || field.consentRequired) && (value as { agreed?: boolean }).agreed !== true) error = "필수 동의 항목에 동의해주세요.";
       else if (String((value as { consentVersion?: unknown }).consentVersion || "").length > 100 || String((value as { consentTextSnapshot?: unknown }).consentTextSnapshot || "").length > EVENT_FORM_MAX_LONG_TEXT_LENGTH) error = "동의 정보 길이가 허용 범위를 초과했습니다.";
     }
     if (error) errors[field.id] = error;

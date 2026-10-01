@@ -1,4 +1,4 @@
-export type EventFormStatus = "draft" | "open" | "closed" | "archived";
+export type EventFormStatus = "draft" | "open" | "closed" | "archived" | "resetting";
 
 export type EventFormFieldType =
   | "shortText"
@@ -84,6 +84,8 @@ export interface EventFormField {
 }
 
 export interface EventFormSlot {
+  slotNumber?: 1 | 2;
+  contentRevision?: number;
   id?: string;
   publicToken?: string;
   tokenHash?: string;

@@ -4,6 +4,12 @@
  */
 export const USERS_COLLECTION = "users" as const;
 export const WORKERS_COLLECTION = "workers" as const;
+export const EVENT_FORM_COLLECTIONS = {
+  forms: "eventForms", slots: "eventFormSlots", rounds: "eventFormRounds",
+  versions: "eventFormVersions", submissions: "eventFormSubmissions",
+  images: "eventFormImageBlobs", public: "eventFormPublic",
+  receipts: "eventFormExportReceipts", resetJobs: "eventFormResetJobs", audit: "eventFormAuditLogs",
+} as const;
 export const TERMINATIONS_COLLECTION = "terminations" as const;
 export const HANDOVERS_COLLECTION = "handovers" as const;
 export const MATCHING_HISTORY_COLLECTION = "matchingHistory" as const;

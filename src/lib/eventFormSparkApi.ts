@@ -5,6 +5,7 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  increment,
   orderBy,
   query,
   runTransaction,
@@ -15,6 +16,8 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { EVENT_FORM_COLLECTIONS } from "@/lib/collectionNames";
+import { answeredQuestionIds, requiredQuestionIds } from "@/lib/eventFormReuse";
 import { ensureAnonymousEventFormUser, publicEventFormDb } from "@/lib/eventFormPublicFirebase";
 import type {
   EventFormAnswers, EventFormField, EventFormImageBlob, EventFormImageRef,
@@ -68,6 +71,7 @@ function publicDocument(formId: string, form: EventFormSlot, roundId: string, ve
     formId, title: form.title, description: form.description, eventDateTime: form.eventDateTime || "", location: form.location || "",
     poster: publicImageRef(form.poster) || null, activeRoundId: roundId, activeVersionId: versionId, fields: publicFields(fields),
     fieldIds: fields.filter((field) => field.visible && !["notice", "divider"].includes(field.type)).map((field) => field.id),
+    requiredQuestionIds: requiredQuestionIds(fields),
     publicAssetIds: images.map((image) => image.assetId), publicImageBytes: images.reduce((sum, image) => sum + Number(image.encodedBytes || 0), 0), applicationStartAt: toPublicTime(form.applicationStartAt), applicationEndAt: toPublicTime(form.applicationEndAt),
     status: form.status, completionMessage: form.completionMessage, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId || "",
     updatedAt: serverTimestamp(), schemaVersion: 1, tokenHashVersion: "sha256",
@@ -91,18 +95,28 @@ async function ensureImageDocuments(formId: string, images: EventFormImageRef[])
 }
 
 export const eventFormApi = {
-  async create(title: string): Promise<{ formId: string; publicToken: string }> {
+  async create(title: string, slotNumber?: 1 | 2): Promise<{ formId: string; publicToken: string }> {
     const staff = await requireStaff();
     const formId = createEventFormId("form"), roundId = createEventFormId("round"), versionId = createEventFormId("version");
     const publicToken = createPublicEventFormToken(), tokenHash = await hashPublicEventFormToken(publicToken);
     const form: EventFormSlot & { draftFields: EventFormField[] } = { id: formId, ownerUid: staff.uid, publicToken, tokenHash, title: title.trim().slice(0, 200) || "새 행사·교육 신청서", description: "", completionMessage: "신청이 접수되었습니다.", status: "draft", activeRoundId: roundId, activeVersionId: versionId, duplicatePolicy: "warn", expectedTargetCount: 40, draftFields: [] };
-    const batch = writeBatch(db);
-    batch.set(doc(db, "eventForms", formId), { ...serializable(form), createdBy: staff.uid, updatedBy: staff.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), versionCounter: 1, roundCounter: 1 });
+    // Existing forms are never silently replaced or selected during migration.
+    const existing = await listEventForms();
+    const registry = await getDocs(collection(db, EVENT_FORM_COLLECTIONS.slots));
+    const linkedIds = new Set(registry.docs.map((item) => item.data().formId));
+    if (existing.some((item) => !linkedIds.has(item.id))) throw new Error("기존 폼을 먼저 슬롯에 연결해주세요. 기존 자료는 삭제하지 않습니다.");
+    await runTransaction(db, async (batch) => {
+    const first = await batch.get(doc(db, EVENT_FORM_COLLECTIONS.slots, "1"));
+    const second = await batch.get(doc(db, EVENT_FORM_COLLECTIONS.slots, "2"));
+    const number = slotNumber || (!first.exists() ? 1 : !second.exists() ? 2 : null);
+    if (!number || (number === 1 ? first : second).exists()) throw new Error("입력폼 슬롯은 정확히 2개이며 이미 사용 중입니다.");
+    batch.set(doc(db, EVENT_FORM_COLLECTIONS.slots, String(number)), { slotNumber: number, formId, createdBy: staff.uid, createdAt: serverTimestamp() });
+    batch.set(doc(db, "eventForms", formId), { ...serializable(form), slotNumber: number, createdBy: staff.uid, updatedBy: staff.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), versionCounter: 1, roundCounter: 1 });
     batch.set(doc(db, "eventFormRounds", roundId), { id: roundId, formId, name: "1회차", sequence: 1, status: "draft", versionId, responseCount: 0, createdAt: serverTimestamp() });
     batch.set(doc(db, "eventFormVersions", versionId), { id: versionId, formId, roundId, version: 1, fields: [], formSnapshot: formSnapshot(form, null), publishedAt: serverTimestamp(), publishedBy: staff.uid });
     batch.set(doc(db, "eventFormPublic", tokenHash), publicDocument(formId, form, roundId, versionId, []));
     batch.set(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(formId, staff.uid, ACTION.create));
-    await batch.commit();
+    });
     return { formId, publicToken };
   },
 
@@ -112,6 +126,7 @@ export const eventFormApi = {
     const update = { ...serializable({ title: String(payload.title || "").slice(0, 200), description: String(payload.description || "").slice(0, 10_000), eventDateTime: payload.eventDateTime || "", location: String(payload.location || "").slice(0, 500), poster: payload.poster || null, applicationStartAt: payload.applicationStartAt || "", applicationEndAt: payload.applicationEndAt || "", completionMessage: String(payload.completionMessage || "").slice(0, 2_000), duplicatePolicy: payload.duplicatePolicy || "none", duplicateFieldId: payload.duplicateFieldId || "", expectedTargetCount: Number(payload.expectedTargetCount || 0), draftFields: payload.fields }), updatedBy: staff.uid, updatedAt: serverTimestamp() };
     const batch = writeBatch(db);
     batch.update(doc(db, "eventForms", payload.formId), update);
+    batch.update(doc(db, "eventForms", payload.formId), { contentRevision: increment(1) });
     batch.set(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(payload.formId, staff.uid, ACTION.save));
     await batch.commit();
   },
@@ -131,6 +146,7 @@ export const eventFormApi = {
       const version = Number(fresh.data().versionCounter || 0) + 1;
       transaction.set(doc(db, "eventFormVersions", versionId), { id: versionId, formId, roundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster), publishedAt: serverTimestamp(), publishedBy: staff.uid });
       transaction.update(formRef, { status: "open", activeVersionId: versionId, versionCounter: version, publishedBy: staff.uid, publishedAt: serverTimestamp(), updatedBy: staff.uid, updatedAt: serverTimestamp() });
+      transaction.update(formRef, { contentRevision: increment(1) });
       transaction.update(doc(db, "eventFormRounds", roundId), { status: "open", versionId, openedAt: serverTimestamp() });
       transaction.set(doc(db, "eventFormPublic", form.tokenHash!), publicDocument(formId, { ...form, status: "open" }, roundId, versionId, fields));
       images.forEach((image) => transaction.update(doc(db, "eventFormImageBlobs", image.assetId), { state: "active", publicTokenHash: form.tokenHash, versionId, updatedAt: serverTimestamp(), updatedBy: staff.uid }));
@@ -147,6 +163,7 @@ export const eventFormApi = {
       const form = snapshot.data() as EventFormSlot;
       if (!form.tokenHash || !form.activeRoundId) throw new Error("공개 정보가 올바르지 않습니다.");
       transaction.update(formRef, { status, updatedBy: staff.uid, updatedAt: serverTimestamp() });
+      transaction.update(formRef, { contentRevision: increment(1) });
       transaction.update(doc(db, "eventFormRounds", form.activeRoundId), { status, ...(status === "closed" ? { closedAt: serverTimestamp() } : {}) });
       transaction.update(doc(db, "eventFormPublic", form.tokenHash), { status, updatedAt: serverTimestamp() });
       transaction.set(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(formId, staff.uid, ACTION.status, { status }));
@@ -165,6 +182,7 @@ export const eventFormApi = {
       transaction.set(doc(db, "eventFormRounds", newRoundId), { id: newRoundId, formId, name: name.trim().slice(0, 80) || `${sequence}회차`, sequence, status: "draft", versionId: newVersionId, responseCount: 0, createdAt: serverTimestamp(), roundStartedBy: staff.uid, roundStartedAt: serverTimestamp() });
       transaction.set(doc(db, "eventFormVersions", newVersionId), { id: newVersionId, formId, roundId: newRoundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster), publishedAt: serverTimestamp(), publishedBy: staff.uid });
       transaction.update(formRef, { status: "draft", activeRoundId: newRoundId, activeVersionId: newVersionId, versionCounter: version, roundCounter: sequence, updatedBy: staff.uid, updatedAt: serverTimestamp() });
+      transaction.update(formRef, { contentRevision: increment(1) });
       transaction.set(doc(db, "eventFormPublic", form.tokenHash), publicDocument(formId, { ...form, status: "draft" }, newRoundId, newVersionId, fields));
       transaction.set(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(formId, staff.uid, ACTION.round, { previousRoundId: form.activeRoundId || "", roundId: newRoundId, versionId: newVersionId }));
     });
@@ -191,7 +209,7 @@ export const eventFormApi = {
     if (Object.keys(errors).length) throw new Error(Object.values(errors)[0]);
     const encoded = encodeEventFormAnswers(answers);
     if (encoded.encodedBytes > EVENT_FORM_MAX_SUBMISSION_BYTES) throw new Error("응답 내용이 50KB를 초과합니다. 장문 응답을 줄여주세요.");
-    const payload = serializable({ formId: data.formId, roundId, versionId, tokenHash, submitterUid: user.uid, answersBase64: encoded.answersBase64, answerIds: encoded.answerIds, status: "submitted" });
+    const payload = serializable({ formId: data.formId, roundId, versionId, tokenHash, submitterUid: user.uid, answersBase64: encoded.answersBase64, answerIds: encoded.answerIds, answeredQuestionIds: answeredQuestionIds(data.fields || [], answers), status: "submitted" });
     const submissionId = createEventFormSubmissionId(roundId, user.uid);
     await setDoc(doc(publicEventFormDb, "eventFormSubmissions", submissionId), { ...payload, submittedAt: serverTimestamp() });
     return { submissionId, duplicateWarning: false };
@@ -202,6 +220,7 @@ export const eventFormApi = {
     if (!snapshot.exists()) throw new Error("응답을 찾을 수 없습니다.");
     const formId = String(snapshot.data().formId || ""), batch = writeBatch(db);
     batch.update(submissionRef, { status, adminMemo: adminMemo.slice(0, 5_000), submissionUpdatedBy: staff.uid, submissionUpdatedAt: serverTimestamp() });
+    batch.update(doc(db, "eventForms", formId), { contentRevision: increment(1), updatedBy: staff.uid, updatedAt: serverTimestamp() });
     batch.set(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(formId, staff.uid, ACTION.submission, { submissionId, status }));
     await batch.commit();
   },
