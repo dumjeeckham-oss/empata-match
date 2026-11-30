@@ -1,4 +1,4 @@
-export interface HandoverStaff { id: string; name: string; role: string; active: boolean }
+export interface HandoverStaff { id: string; name: string; role: string; active: boolean; deleted?: boolean }
 
 export const DEFAULT_HANDOVER_STAFF: HandoverStaff[] = [
   { id: "director-kim-gwangmin", name: "김광민", role: "센터장", active: true },
@@ -10,5 +10,5 @@ export const DEFAULT_HANDOVER_STAFF: HandoverStaff[] = [
 export function mergeHandoverStaff(records: HandoverStaff[]): HandoverStaff[] {
   const byId = new Map(DEFAULT_HANDOVER_STAFF.map((person) => [person.id, person]));
   for (const person of records) if (person.id && person.name?.trim()) byId.set(person.id, { ...person, active: person.active !== false });
-  return [...byId.values()].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ko"));
+  return [...byId.values()].filter((person) => person.deleted !== true).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ko"));
 }

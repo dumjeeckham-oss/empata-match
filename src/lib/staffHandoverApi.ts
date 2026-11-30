@@ -13,7 +13,7 @@ function checkMirrors(raw: Record<string, unknown>, first: string, second: strin
 }
 function checkStaff(staff: HandoverStaff, raw?: Record<string, unknown>) {
   const current = raw || DEFAULT_HANDOVER_STAFF.find((person) => person.id === staff.id);
-  if (!current || current.active === false || current.name !== staff.name || current.role !== staff.role) throw new Error("전담인력 명단이 변경되었습니다. 다시 선택해주세요.");
+  if (!current || current.deleted === true || current.active === false || current.name !== staff.name || current.role !== staff.role) throw new Error("전담인력 명단이 변경되었습니다. 다시 선택해주세요.");
 }
 
 type Common = { staff: HandoverStaff; reason: string; tasks: string; notes: string; today: string };
