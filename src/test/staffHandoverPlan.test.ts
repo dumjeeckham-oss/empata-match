@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planStaffIntake, planStaffRelease } from "@/lib/staffHandoverPlan";
+import { planStaffIntake, planStaffRelease, validateSuccessorOtherSchedules } from "@/lib/staffHandoverPlan";
 import { DEFAULT_HANDOVER_STAFF, mergeHandoverStaff } from "@/lib/handoverStaff";
 import type { HandoverDocument, ServiceUser, Worker } from "@/types";
 
@@ -34,6 +34,13 @@ describe("전담인력 중간 인계", () => {
     const pending = { ...first.doc, id: "pending" } as HandoverDocument & { id: string };
     const other = { ...user, ...first.userPatch, assignedHelperIds: ["other"], assigned_workers: ["other"], assignedHelperNames: ["다른 지원사"], assignedHelperPhones: [""], assignmentSchedules: { other: schedule } };
     expect(() => planStaffRelease({ ...common, user: other, worker: next, pending, handoverDate: "2026-11-25", startDate: "2026-11-26", schedule })).toThrow(/겹칩니다/);
+  });
+  it("후임 지원사가 다른 이용자를 담당하면 그 이용자의 시간과도 대조한다", () => {
+    const other = { ...user, id: "other-user", assignedHelperIds: ["next"], assigned_workers: ["next"], assignmentSchedules: { next: schedule } };
+    expect(() => validateSuccessorOtherSchedules("next", schedule, [other])).toThrow(/겹칩니다/);
+    expect(() => validateSuccessorOtherSchedules("next", [{ day: "화", slots: [20] }], [other])).not.toThrow();
+    expect(() => validateSuccessorOtherSchedules("next", [], [other])).toThrow(/입력/);
+    expect(() => validateSuccessorOtherSchedules("next", schedule, [{ ...other, assignmentSchedules: {} }])).toThrow(/없습니다/);
   });
   it("후임 인계 시에만 매칭을 만들고 이전 이력을 보존한다", () => {
     const first = planStaffIntake({ ...common, user, worker: old, endDate: "2026-11-20", receivedDate: "2026-11-21" });

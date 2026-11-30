@@ -1,6 +1,6 @@
 import type { DocumentMatchingHistoryEntry, HandoverDocument, ServiceUser, WeeklySchedule, Worker } from "@/types";
 import type { HandoverStaff } from "@/lib/handoverStaff";
-import { getMissingAssignmentScheduleIds, findAssignmentScheduleConflict } from "@/lib/serviceSchedule";
+import { getMissingAssignmentScheduleIds, findAssignmentScheduleConflict, hasServiceSchedule } from "@/lib/serviceSchedule";
 import { isWorkerRetired } from "@/lib/statusLifecycle";
 
 type UserWithId = ServiceUser & { id: string };
@@ -17,6 +17,18 @@ function assertDate(date: string, today: string) {
 }
 function baseDocument(user: UserWithId, reason: string, tasks: string, notes: string) {
   return { userId: user.id, userName: user.name || "", userPhone: user.phone || "", userAddress: user.address || "", voucherTier: user.voucherTier || 1, voucherTierLabel: user.voucherTierLabel || "", disabilityType: user.disabilityType || "", reason: reason.trim(), handoverTasks: tasks.trim(), notes: notes.trim() };
+}
+
+export function validateSuccessorOtherSchedules(workerId: string, schedule: WeeklySchedule[], otherUsers: UserWithId[]) {
+  if (!otherUsers.length) return;
+  if (!hasServiceSchedule(schedule)) throw new Error("후임이 이미 다른 이용자를 담당합니다. 후임의 실제 서비스 시간을 입력해주세요.");
+  for (const other of otherUsers) {
+    if (!ids(other.assignedHelperIds).includes(workerId) || ["계약해지", "타기관 계약", "보류"].includes(other.contractStatus)) throw new Error("후임의 기존 이용자 배정이 일치하지 않습니다. 먼저 확인해주세요.");
+    const existing = other.assignmentSchedules?.[workerId];
+    if (!hasServiceSchedule(existing)) throw new Error("후임이 담당하는 다른 이용자의 서비스 시간이 없습니다. 먼저 확인해주세요.");
+    const conflict = findAssignmentScheduleConflict(["existing", "incoming"], { existing: existing || [], incoming: schedule });
+    if (conflict) throw new Error(`후임의 다른 이용자 서비스 시간과 겹칩니다: ${conflict.day}요일 ${conflict.startTime}~${conflict.endTime}`);
+  }
 }
 
 export function planStaffIntake(input: { user: UserWithId; worker: WorkerWithId; staff: HandoverStaff; endDate: string; receivedDate: string; today: string; reason: string; tasks: string; notes: string; fallbackStart?: string }) {

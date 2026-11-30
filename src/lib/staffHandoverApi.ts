@@ -3,7 +3,7 @@ import { db } from "@/lib/firebase";
 import { HANDOVERS_COLLECTION, HANDOVER_STAFF_COLLECTION, MATCHING_HISTORY_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
 import { normalizeServiceUser, normalizeWorker, syncUserToWorkers } from "@/lib/assignments";
 import { DEFAULT_HANDOVER_STAFF, type HandoverStaff } from "@/lib/handoverStaff";
-import { planStaffIntake, planStaffRelease } from "@/lib/staffHandoverPlan";
+import { planStaffIntake, planStaffRelease, validateSuccessorOtherSchedules } from "@/lib/staffHandoverPlan";
 import type { HandoverDocument, MatchingHistoryRecord, ServiceUser, WeeklySchedule, Worker } from "@/types";
 
 function checkMirrors(raw: Record<string, unknown>, first: string, second: string) {
@@ -63,6 +63,15 @@ export async function saveStaffRelease(input: Common & { pendingId: string; work
     checkMirrors(rawUser, "assignedHelperIds", "assigned_workers"); checkMirrors(rawWorker, "assignedUserIds", "assigned_users");
     const user = { ...rawUser, ...normalizeServiceUser(rawUser), id: userSnap.id } as ServiceUser & { id: string };
     const worker = { ...rawWorker, ...normalizeWorker(rawWorker), id: workerSnap.id } as Worker & { id: string };
+    const otherIds = [...new Set((worker.assignedUserIds || []).filter((id) => id && id !== user.id))];
+    const otherSnapshots = await Promise.all(otherIds.map((id) => tx.get(doc(database, USERS_COLLECTION, id))));
+    if (otherSnapshots.some((snapshot) => !snapshot.exists())) throw new Error("후임이 담당하는 이용자 정보를 찾을 수 없습니다. 기존 배정을 먼저 확인해주세요.");
+    const otherUsers = otherSnapshots.map((snapshot) => {
+      const raw = snapshot.data()!;
+      checkMirrors(raw, "assignedHelperIds", "assigned_workers");
+      return { ...raw, ...normalizeServiceUser(raw), id: snapshot.id } as ServiceUser & { id: string };
+    });
+    validateSuccessorOtherSchedules(worker.id, input.schedule, otherUsers);
     const plan = planStaffRelease({ ...input, user, worker, pending });
     await syncUserToWorkers(user.id, { name: user.name || "", phone: user.phone || "", assignedHelperIds: plan.userPatch.assignedHelperIds || [] }, [worker], plan.previousIds, async (_id, patch) => { tx.update(workerRef, { ...patch, updatedAt: serverTimestamp() }); });
     tx.update(userRef, { ...plan.userPatch, updatedAt: serverTimestamp() });
