@@ -298,6 +298,14 @@ export interface HandoverDocument {
   nextWorkerPhone?: string;
   handoverTasks?: string;
   notes?: string;
+  handoverKind?: "staff_intake" | "staff_to_worker";
+  staffStage?: "pending" | "completed";
+  staffId?: string;
+  staffName?: string;
+  staffRole?: string;
+  linkedHandoverId?: string;
+  successorHandoverId?: string;
+  pendingServiceSchedule?: WeeklySchedule[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }

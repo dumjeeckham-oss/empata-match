@@ -12,6 +12,7 @@ export const EVENT_FORM_COLLECTIONS = {
 } as const;
 export const TERMINATIONS_COLLECTION = "terminations" as const;
 export const HANDOVERS_COLLECTION = "handovers" as const;
+export const HANDOVER_STAFF_COLLECTION = "handoverStaff" as const;
 export const MATCHING_HISTORY_COLLECTION = "matchingHistory" as const;
 export const COUNSELING_COLLECTION = "counseling" as const;
 /** 전사 완료 후 삭제하는 전달용 임시자료. 상담기록·이력으로 보존하지 않는다. */

@@ -19,6 +19,7 @@ import { buildHandoverDocumentHistory, findExistingMatchForHandover } from "@/li
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { formatScheduleSummary } from "@/lib/workBoard";
+import { StaffMediatedHandover } from "@/components/StaffMediatedHandover";
 
 import { Printer, Search, X, Edit2, Trash2 } from "lucide-react";
 import {
@@ -44,17 +45,15 @@ function normalizePhone(phone: string): string {
   return (phone || "").replace(/\D/g, "");
 }
 
-const STAFF_NAMES = ["김광민", "최혜양", "김세미", "조미경"];
-
 function labelWithLast4(name: string, phone: string): string {
   const last4 = normalizePhone(phone).slice(-4);
   return last4 ? `${name}(${last4})` : name;
 }
 
 export default function Handovers() {
-  const { data: usersRaw, update: updateUser } = useCollection<ServiceUser>(USERS_COLLECTION);
-  const { data: workersRaw, update: updateWorker } = useCollection<Worker>(WORKERS_COLLECTION);
-  const { data: docsRaw, add: addHandover, update: updateHandover, remove: removeHandover, loading } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
+  const { data: usersRaw, update: updateUser, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
+  const { data: workersRaw, update: updateWorker, loading: workersLoading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
+  const { data: docsRaw, add: addHandover, update: updateHandover, remove: removeHandover, loading, error: docsError } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
   const users = usersRaw || [];
   const workers = workersRaw || [];
   const docs = docsRaw || [];
@@ -62,6 +61,8 @@ export default function Handovers() {
     data: matchingHistoryRaw,
     add: addMatchingHistory,
     update: updateMatchingHistory,
+    loading: matchingLoading,
+    error: matchingError,
   } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
   const matchingLogs = matchingHistoryRaw || [];
   const [searchParams] = useSearchParams();
@@ -88,7 +89,7 @@ export default function Handovers() {
   const selectedUser = useMemo(() => users.find((u) => u.id === userId), [users, userId]);
   const nextWorker = useMemo(() => workers.find((w) => w.id === nextWorkerId), [workers, nextWorkerId]);
 
-  const requestedOldWorkerId = searchParams.get("oldWorkerId") || "";
+  const requestedOldWorkerId = searchParams.get("oldWorkerId") || searchParams.get("prevWorkerId") || "";
   const prevWorkerId = selectedPrevWorkerId || requestedOldWorkerId || selectedUser?.assignedHelperIds?.[0] || selectedUser?.assigned_workers?.[0] || "";
   const prevWorker = useMemo(() => {
     if (!selectedUser) return undefined;
@@ -211,6 +212,14 @@ export default function Handovers() {
       }
       if (!nextWorker?.id) {
         alert("❌ 저장 불가: 후임 활동지원사를 선택해주세요.");
+        return;
+      }
+      if (!prevWorker?.id) {
+        alert("직접 인계할 전임 활동지원사를 선택해주세요. 전담인력이 인계하는 경우 위의 전담인력 인계 절차를 사용해주세요.");
+        return;
+      }
+      if (takeoverPersonName.trim() !== nextWorker.name.trim() || (prevWorker && handoverPersonName.trim() !== prevWorker.name.trim())) {
+        alert("전담인력이 중간에서 인계하는 경우 위의 '전임 → 전담인력' 또는 '전담인력 → 후임' 절차를 사용해주세요. 직접 인계는 선택한 활동지원사의 이름과 인계·인수자 이름이 같아야 합니다.");
         return;
       }
 
@@ -350,6 +359,7 @@ export default function Handovers() {
   };
 
   const handleEdit = (doc: HandoverDocument) => {
+    if (doc.handoverKind) { toast({ title: "전담인력 인계 기록은 직접 수정할 수 없습니다", description: "연결된 서비스 이력을 보존하기 위해 담당자와 확인해주세요.", variant: "destructive" }); return; }
     setEditingId(doc.id);
     setUserId(doc.userId);
     setNextWorkerId(doc.nextWorkerId);
@@ -365,6 +375,7 @@ export default function Handovers() {
   };
 
   const handleDelete = async (id: string) => {
+    if (docs.find((doc) => doc.id === id)?.handoverKind) { toast({ title: "연결된 인계 기록은 직접 삭제할 수 없습니다", description: "서비스 이력과 연결된 문서입니다.", variant: "destructive" }); return; }
     if (!confirm("정말 삭제하시겠습니까?")) return;
     try {
       await removeHandover(id);
@@ -640,10 +651,12 @@ export default function Handovers() {
         <Badge variant="secondary">{sortedDocs.length}건</Badge>
       </div>
 
+      <StaffMediatedHandover users={users} workers={workers} docs={docs} matchingLogs={matchingLogs} dataLoading={usersLoading || workersLoading || loading || matchingLoading} dataError={Boolean(usersError || workersError || docsError || matchingError)} />
+
       <Card className="no-print">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">
-            {editingId ? "인계·인수서 수정" : "인계·인수서 작성"}
+            {editingId ? "직접 인계·인수서 수정" : "활동지원사 간 직접 인계·인수서"}
           </CardTitle>
           {editingId && (
             <Button variant="ghost" size="sm" onClick={resetForm}>
@@ -760,12 +773,11 @@ export default function Handovers() {
 
 
           <datalist id="handover-person-options">
-            {STAFF_NAMES.map((name) => <option key={`staff-${name}`} value={name} />)}
             {workers.map((worker) => <option key={`worker-${worker.id}`} value={worker.name} />)}
           </datalist>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>인계자(전임 활동지원사/전담인력) *</Label>
+              <Label>인계자(전임 활동지원사) *</Label>
               <Popover open={isPrevWorkerSearchOpen} onOpenChange={setIsPrevWorkerSearchOpen}>
                 <PopoverTrigger asChild>
                   <Button type="button" variant="outline" role="combobox" aria-expanded={isPrevWorkerSearchOpen} className="w-full justify-between">
@@ -803,7 +815,7 @@ export default function Handovers() {
                   </Command>
                 </PopoverContent>
               </Popover>
-              <Input list="handover-person-options" value={handoverPersonName} onChange={(e) => setHandoverPersonName(e.target.value)} placeholder="전담인력은 직접 입력할 수 있습니다." />
+              <Input list="handover-person-options" value={handoverPersonName} onChange={(e) => setHandoverPersonName(e.target.value)} placeholder="선택한 전임 활동지원사 이름" />
               <p className="text-xs text-muted-foreground">퇴사한 활동지원사도 이름·연락처로 검색됩니다.</p>
             </div>
             <div>
@@ -811,8 +823,8 @@ export default function Handovers() {
               <Input type="date" value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} />
             </div>
             <div>
-              <Label>인수자(후임자/전담인력) 성명 *</Label>
-              <Input list="handover-person-options" value={takeoverPersonName} onChange={(e) => setTakeoverPersonName(e.target.value)} placeholder="후임자 또는 전담인력 검색/입력" />
+              <Label>인수자(후임 활동지원사) 성명 *</Label>
+              <Input list="handover-person-options" value={takeoverPersonName} onChange={(e) => setTakeoverPersonName(e.target.value)} placeholder="선택한 후임 활동지원사 이름" />
             </div>
             <div>
               <Label>인수일 *</Label>
@@ -861,18 +873,18 @@ export default function Handovers() {
                   </div>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                     <div className="text-xs text-muted-foreground">
-                      담당 변경: {d?.prevWorkerName ? labelWithLast4(d.prevWorkerName, d?.prevWorkerPhone || "") : "미배정"} → {d?.nextWorkerName ? labelWithLast4(d.nextWorkerName, d?.nextWorkerPhone || "") : "—"}
+                      {d.handoverKind ? <>인계: {d.handoverPersonName} → {d.takeoverPersonName} {d.handoverKind === "staff_intake" && (d.staffStage === "pending" ? "(후임 인계 대기)" : "(후임 인계 완료)")}</> : <>담당 변경: {d?.prevWorkerName ? labelWithLast4(d.prevWorkerName, d?.prevWorkerPhone || "") : "미배정"} → {d?.nextWorkerName ? labelWithLast4(d.nextWorkerName, d?.nextWorkerPhone || "") : "—"}</>}
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm" onClick={() => handlePrint(d)}>
                         <Printer className="w-4 h-4 mr-1" /> 인쇄
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => handleEdit(d)}>
+                      {!d.handoverKind && <Button variant="outline" size="sm" onClick={() => handleEdit(d)}>
                         <Edit2 className="w-4 h-4 mr-1" /> 수정
-                      </Button>
-                      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleDelete(d.id)}>
+                      </Button>}
+                      {!d.handoverKind && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleDelete(d.id)}>
                         <Trash2 className="w-4 h-4" />
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                 </div>
