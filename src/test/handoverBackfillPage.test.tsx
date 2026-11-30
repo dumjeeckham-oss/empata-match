@@ -56,4 +56,15 @@ describe("과거 인계인수서 보완", () => {
     expect(direct).toHaveAttribute("open");
   });
 
+  it("과거 종료일을 바꾸면 그 날짜의 전임자를 선택하고 이력이 없으면 이전 선택을 비운다", async () => {
+    render(<MemoryRouter initialEntries={["/handovers?userId=u&oldWorkerId=legacy&matchId=m&historyOnly=1&endDate=2025-12-01"]}><Handovers /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByLabelText("인계자 활동지원사")).toHaveValue("이전 지원사"));
+    const end = screen.getByLabelText("과거 서비스 종료일");
+    fireEvent.change(end, { target: { value: "2024-12-01" } });
+    await waitFor(() => expect(screen.getByLabelText("인계자 활동지원사")).toHaveValue(""));
+    fireEvent.change(end, { target: { value: "2025-12-01" } });
+    await waitFor(() => expect(screen.getByLabelText("인계자 활동지원사")).toHaveValue("이전 지원사"));
+    expect(screen.getByRole("status")).toHaveTextContent("이전 지원사");
+  });
+
 });

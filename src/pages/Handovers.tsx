@@ -16,7 +16,7 @@ import { toast } from "@/hooks/use-toast";
 import { Timestamp } from "@/lib/firebase";
 import { syncUserToWorkers } from "@/lib/assignments";
 import { buildHandoverDocumentHistory, findExistingMatchForHandover } from "@/lib/handoverHistory";
-import { resolveHistoricalWorker } from "@/lib/handoverBackfill";
+import { findHistoricalWorkers, resolveHistoricalWorker } from "@/lib/handoverBackfill";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { formatScheduleSummary } from "@/lib/workBoard";
@@ -59,6 +59,8 @@ export default function Handovers() {
 
 
   const resolvedHistoryLink = useRef("");
+  const manualHistoricalWorker = useRef(false);
+  const [dateLookupEnabled, setDateLookupEnabled] = useState(false);
   const directHandoverSection = useRef<HTMLDetailsElement>(null);
   const [historyOnly, setHistoryOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -121,6 +123,7 @@ export default function Handovers() {
     if (qNextWorkerId) setNextWorkerId(qNextWorkerId);
     if (qEndDate) { setHandoverDate(qEndDate); if (searchParams.get("historyOnly") === "1") setTakeoverDate(qEndDate); }
     setHistoryOnly(searchParams.get("historyOnly") === "1");
+    setDateLookupEnabled(false); manualHistoricalWorker.current = false;
     if (qUserId && !reason) setReason("담당 활동지원사 변경");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -139,6 +142,18 @@ export default function Handovers() {
     setPrevSearchEditing(!worker);
     setHandoverPersonName(worker?.name || "");
   }, [searchParams, userId, matchingLoading, workersLoading, matchingError, workersError, matchingLogs, workers]);
+
+  const dateLookup = useMemo(() => selectedUser && historyOnly && dateLookupEnabled
+    ? findHistoricalWorkers(selectedUser, handoverDate, matchingLogs, workers)
+    : { workers: [], unresolved: false }, [selectedUser, historyOnly, dateLookupEnabled, handoverDate, matchingLogs, workers]);
+
+  useEffect(() => {
+    if (!historyOnly || !dateLookupEnabled || !selectedUser || usersLoading || workersLoading || matchingLoading || usersError || workersError || matchingError || manualHistoricalWorker.current) return;
+    const worker = !dateLookup.unresolved && dateLookup.workers.length === 1 ? dateLookup.workers[0] : undefined;
+    setSelectedPrevWorkerId(worker?.id || "");
+    setPrevSearchEditing(!worker);
+    setHandoverPersonName(worker?.name || "");
+  }, [historyOnly, dateLookupEnabled, selectedUser, dateLookup, usersLoading, workersLoading, matchingLoading, usersError, workersError, matchingError]);
 
   // 담당 변경 내역을 매칭 히스토리에 자동 기록 (전임 해제 + 후임 매칭)
   const recordHandoverHistory = async (
@@ -393,6 +408,7 @@ export default function Handovers() {
     if (directHandoverSection.current) directHandoverSection.current.open = true;
     setEditingId(doc.id);
     setHistoryOnly(Boolean(doc.historicalRecordOnly));
+    setDateLookupEnabled(false); manualHistoricalWorker.current = false;
     setUserId(doc.userId);
     setNextWorkerId(doc.nextWorkerId);
     setHandoverPersonName(doc.handoverPersonName);
@@ -421,6 +437,7 @@ export default function Handovers() {
   const resetForm = () => {
     setEditingId(null);
     setHistoryOnly(false);
+    setDateLookupEnabled(false); manualHistoricalWorker.current = false;
     setUserId("");
     setNextWorkerId("");
     setHandoverPersonName("");
@@ -705,12 +722,12 @@ export default function Handovers() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); if (!event.target.checked && nextWorker && isWorkerRetired(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
+          <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); setDateLookupEnabled(event.target.checked); manualHistoricalWorker.current = false; if (event.target.checked) { setSelectedPrevWorkerId(""); setPrevSearchEditing(true); setHandoverPersonName(""); } if (!event.target.checked && nextWorker && isWorkerRetired(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label>이용자(수급자) 선택 *</Label>
               <div className="mt-1">
-                <SearchableNameSelect label="인계인수서 이용자" value={userId} onValueChange={(id) => { setUserId(id); setSelectedPrevWorkerId(""); setPrevSearchEditing(false); setHandoverPersonName(""); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} />
+                <SearchableNameSelect label="인계인수서 이용자" value={userId} onValueChange={(id) => { setUserId(id); setSelectedPrevWorkerId(""); setPrevSearchEditing(historyOnly); setHandoverPersonName(""); if (historyOnly) { manualHistoricalWorker.current = false; setDateLookupEnabled(true); } }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} />
               </div>
             </div>
 
@@ -744,13 +761,15 @@ export default function Handovers() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>인계자(전임 활동지원사) *</Label>
-              <SearchableNameSelect label="인계자 활동지원사" value={prevWorker?.id || ""} onValueChange={(id) => { setPrevSearchEditing(!id); setSelectedPrevWorkerId(id); setHandoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} placeholder="퇴사자 포함 이름 또는 연락처 검색" />
+              <SearchableNameSelect label="인계자 활동지원사" value={prevWorker?.id || ""} onValueChange={(id) => { if (historyOnly) manualHistoricalWorker.current = true; setPrevSearchEditing(!id); setSelectedPrevWorkerId(id); setHandoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} placeholder="퇴사자 포함 이름 또는 연락처 검색" />
               <Input list="handover-person-options" value={handoverPersonName} onChange={(e) => setHandoverPersonName(e.target.value)} placeholder="선택한 전임 활동지원사 이름" />
               <p className="text-xs text-muted-foreground">퇴사한 활동지원사도 이름·연락처로 검색됩니다.</p>
             </div>
             <div>
-              <Label>인계일 *</Label>
-              <Input type="date" value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} />
+              <Label>{historyOnly ? "종료일(인계일) *" : "인계일 *"}</Label>
+              <Input aria-label={historyOnly ? "과거 서비스 종료일" : "인계일"} type="date" value={handoverDate} onChange={(e) => { setHandoverDate(e.target.value); if (historyOnly) { manualHistoricalWorker.current = false; setSelectedPrevWorkerId(""); setPrevSearchEditing(true); setHandoverPersonName(""); setDateLookupEnabled(true); } }} />
+              {historyOnly && dateLookupEnabled && selectedUser && !usersLoading && !workersLoading && !matchingLoading && <div className="mt-1 text-xs text-muted-foreground" role="status">{usersError || workersError || matchingError ? "이력을 불러오지 못했습니다. 다시 확인해주세요." : dateLookup.unresolved ? "일치하는 이력의 담당자를 정확히 확인할 수 없습니다. 전임 활동지원사를 직접 선택해주세요." : dateLookup.workers.length === 1 ? `해당 기간의 활동지원사: ${dateLookup.workers[0].name}` : dateLookup.workers.length > 1 ? "해당 날짜에 여러 활동지원사가 있습니다. 인계자를 직접 선택해주세요." : "해당 날짜에 확인된 서비스 이력이 없습니다. 전임 활동지원사를 직접 선택해주세요."}</div>}
+              {historyOnly && dateLookupEnabled && dateLookup.workers.length > 1 && <div className="mt-2 flex flex-wrap gap-1">{dateLookup.workers.map((worker) => <Button type="button" variant="outline" size="sm" key={worker.id} onClick={() => { manualHistoricalWorker.current = true; setPrevSearchEditing(false); setSelectedPrevWorkerId(worker.id); setHandoverPersonName(worker.name); }}>{worker.name} {worker.phone ? `(${worker.phone})` : ""}</Button>)}</div>}
             </div>
             <div>
               <Label>인수자(후임 활동지원사) 성명 *</Label>
