@@ -7,6 +7,7 @@ import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { Textarea } from "@/components/ui/textarea";
 import { SpellCheckButton } from "@/components/SpellCheckButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -258,16 +259,7 @@ const Counseling = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label>종결자 (이용자 선택)</Label>
-                    <Select value={termForm.userId} onValueChange={handleTerminationSelectUser}>
-                      <SelectTrigger><SelectValue placeholder="이용자 선택" /></SelectTrigger>
-                      <SelectContent>
-                        {(users ?? []).filter((u) => !!u?.id).map((u) => (
-                          <SelectItem key={u.id} value={u.id!}>
-                            {u?.name || "이름없음"} ({u?.gender || "-"}, {u?.phone || "-"}, {u?.disabilityType || "-"})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <SearchableNameSelect label="종결자 이용자" value={termForm.userId} onValueChange={handleTerminationSelectUser} options={(users || []).filter((u) => !!u?.id).map((u) => ({ id: u.id!, name: u.name || "이름없음", detail: [u.gender, u.phone || "연락처 없음", u.disabilityType].filter(Boolean).join(" · ") }))} />
                     {sameNameUsers.length > 1 && <p className="text-xs text-destructive mt-1">⚠ 동명이인 {sameNameUsers.length}명 - 연락처로 구분해주세요</p>}
                   </div>
                   <div><Label>종결일시</Label><Input type="date" value={termForm.date} onChange={(e) => setTermForm((f) => ({ ...f, date: e.target.value }))} /></div>

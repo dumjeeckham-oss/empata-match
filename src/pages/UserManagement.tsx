@@ -56,8 +56,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import * as XLSX from "xlsx";
 import { toast } from "@/hooks/use-toast";
-import { Trash2, PhoneCall, Edit3, Search } from "lucide-react";
+import { Trash2, PhoneCall, Edit3 } from "lucide-react";
 import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { AddHistoricalPeriod } from "@/components/AddHistoricalPeriod";
 import { AddHistoricalMatch } from "@/components/AddHistoricalMatch";
 import { chronologicalPeriods } from "@/lib/historicalPeriods";
@@ -77,19 +78,6 @@ import { collection, doc, getDocs, query, where, runTransaction, serverTimestamp
 import { db } from "@/lib/firebase";
 import { calculateAgeFromBirthDate, parseResidentNumber } from "@/lib/personIdentity";
 import { correctedPeriodLog, isValidServicePeriod } from "@/lib/servicePeriodCorrection";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 
 function normalizePhone(phone: string): string {
   return (phone || "").replace(/\D/g, "");
@@ -291,7 +279,6 @@ const UserManagement = () => {
   const [matchHistoryForm, setMatchHistoryForm] = useState<{type: string; workerId: string; workerName: string; workerPhone: string; date: string; endDate: string; attemptDate: string; attemptResult: string; failureReason: string; reason: MatchingHistoryReason; reasonDetail: string; notes: string; serviceSchedule: WeeklySchedule[]} | null>(null);
   const [editingMatchHistoryId, setEditingMatchHistoryId] = useState<string | null>(null);
   const [matchHistoryDialogOpen, setMatchHistoryDialogOpen] = useState(false);
-  const [isMatchWorkerSearchOpen, setIsMatchWorkerSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [geocoding, setGeocoding] = useState(false);
@@ -1864,22 +1851,6 @@ const UserManagement = () => {
     navigate(`/handovers?${params.toString()}`);
   };
 
-  const selectedMatchHistoryWorker = useMemo(() => {
-    if (!matchHistoryForm?.workerId) return null;
-    return workers.find((worker) => worker.id === matchHistoryForm.workerId) || null;
-  }, [workers, matchHistoryForm?.workerId]);
-
-  const selectMatchHistoryWorker = (worker: Worker & { id?: string }) => {
-    if (!matchHistoryForm || !worker.id) return;
-    setMatchHistoryForm({
-      ...matchHistoryForm,
-      workerId: worker.id,
-      workerName: worker.name,
-      workerPhone: worker.phone,
-    });
-    setIsMatchWorkerSearchOpen(false);
-  };
-
   const getFilteredUsers = () => {
     return users.filter((u) => {
       const matchesName = String(u.name || "").includes(search);
@@ -3157,41 +3128,7 @@ const UserManagement = () => {
                   </div>
                   <div>
                     <label className="text-sm font-medium">활동지원사</label>
-                    <Popover open={isMatchWorkerSearchOpen} onOpenChange={setIsMatchWorkerSearchOpen}>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          role="combobox"
-                          aria-expanded={isMatchWorkerSearchOpen}
-                          className="mt-1 w-full justify-between"
-                        >
-                          {selectedMatchHistoryWorker ? labelWithLast4(selectedMatchHistoryWorker.name, selectedMatchHistoryWorker.phone) : "활동지원사 이름 검색 및 선택"}
-                          <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-[min(420px,90vw)] p-0">
-                        <Command>
-                          <CommandInput placeholder="이름 또는 연락처 일부로 검색..." />
-                          <CommandList>
-                            <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
-                            <CommandGroup>
-                              {workers.map((worker) => (
-                                <CommandItem
-                                  key={worker.id}
-                                  value={`${worker.name} ${worker.phone}`}
-                                  onSelect={() => selectMatchHistoryWorker(worker)}
-                                >
-                                  <div className="flex flex-col">
-                                    <span className="font-medium">{labelWithLast4(worker.name, worker.phone)}</span>
-                                    <span className="text-xs text-muted-foreground">{worker.contractStatus} · {worker.experience || "경력 미등록"}</span>
-                                  </div>
-                                </CommandItem>
-                              ))}
-                            </CommandGroup>
-                          </CommandList>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
+                    <SearchableNameSelect label="매칭 이력 활동지원사" value={matchHistoryForm?.workerId || ""} onValueChange={(id) => { const worker = workers.find((item) => item.id === id); setMatchHistoryForm((current) => current ? { ...current, workerId: id, workerName: worker?.name || "", workerPhone: worker?.phone || "", serviceSchedule: current.workerId === id ? current.serviceSchedule : [] } : current); }} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: [worker.phone || "연락처 없음", worker.contractStatus].filter(Boolean).join(" · ") }))} />
                   </div>
                   {matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패" ? (
                     <div className="space-y-3 rounded-md border p-3">

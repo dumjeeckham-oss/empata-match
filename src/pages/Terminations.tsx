@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, no-irregular-whitespace */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
 import { type MatchingHistoryRecord, type ServiceUser, type TerminationDocument, type Worker, TERMINATION_REASONS } from "@/types";
@@ -11,6 +11,7 @@ import { syncUserToWorkers } from "@/lib/assignments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { Textarea } from "@/components/ui/textarea";
 import { SpellCheckButton } from "@/components/SpellCheckButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,20 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { Timestamp, db, collection, doc } from "@/lib/firebase";
 import { runTransaction } from "firebase/firestore";
-import { Search, Printer, Edit2, Trash2, X } from "lucide-react";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Printer, Edit2, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OFFICIAL_TERMINATION_PROJECT_NAME, resolveTerminationWorkerRefs } from "@/lib/terminationWorkers";
 import { formatVoucherTier } from "@/lib/userVoucher";
@@ -64,7 +52,6 @@ export default function Terminations() {
 
   const requestedAction = searchParams.get("action") === "waiting" ? "대기" : "계약해지";
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [printDoc, setPrintDoc] = useState<TerminationDocument | null>(null);
   const [workerAfterStatus, setWorkerAfterStatus] = useState<"대기" | "퇴사">("대기");
   const [workerRetirementDate, setWorkerRetirementDate] = useState("");
@@ -106,6 +93,7 @@ export default function Terminations() {
     return Array.from(new Set([...linked, ...historical]));
   };
 
+  const manualUserSelection = useRef(false);
   const handleSelectUser = (u: ServiceUser) => {
     // 선택한 이용자의 담당 활동지원사를 자동으로 찾아 채움
     const workerName = getAssignedWorkerNames(u).join(", ");
@@ -117,12 +105,11 @@ export default function Terminations() {
       residentNumber: u.residentNumber || "",
       assignedWorkerName: workerName,
     }));
-    setIsSearchOpen(false);
   };
   useEffect(() => {
     const userId = searchParams.get("userId");
     const endDate = searchParams.get("endDate");
-    if (!userId || form.userId) return;
+    if (!userId || form.userId || manualUserSelection.current) return;
     const user = users.find((item) => item.id === userId);
     if (user) {
       handleSelectUser(user);
@@ -540,42 +527,7 @@ export default function Terminations() {
             <div>
               <Label>이용 종결자 선택 *</Label>
               <div className="mt-1">
-                <Popover open={isSearchOpen} onOpenChange={setIsSearchOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={isSearchOpen}
-                      className="w-full justify-between"
-                    >
-                      {form.userName || "이용자 검색 및 선택"}
-                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[400px] p-0">
-                    <Command>
-                      <CommandInput placeholder="이름 또는 연락처로 검색..." />
-                      <CommandList>
-                        <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
-                        <CommandGroup>
-                          {users.map((u) => (
-                            <CommandItem
-                              key={u.id}
-                              value={`${u.name} ${u.phone}`}
-                              onSelect={() => handleSelectUser(u)}
-                            >
-                              <div className="flex flex-1 flex-col">
-                                <span className="font-medium">{u.name}</span>
-                                <span className="text-xs text-muted-foreground">{u.phone}</span>
-                              </div>
-                              {!loading && !docsError && (historyByUser.get(u.id || "")?.length || 0) > 0 && <Badge variant="secondary">종결 이력 {historyByUser.get(u.id || "")?.length}건</Badge>}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
+                <SearchableNameSelect label="종결승인서 이용자" value={form.userId} onValueChange={(id) => { manualUserSelection.current = true; const user = users.find((item) => item.id === id); if (user) handleSelectUser(user); else setForm((current) => ({ ...current, userId: "", userName: "", userPhone: "", residentNumber: "", assignedWorkerName: "" })); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: `${user.phone || "연락처 없음"}${(historyByUser.get(user.id)?.length || 0) > 0 ? ` · 종결 이력 ${historyByUser.get(user.id)?.length}건` : ""}` }))} />
               </div>
               {selectedUser && (
                 <p className="text-xs text-muted-foreground mt-1">

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { SpellCheckButton } from "@/components/SpellCheckButton";
@@ -209,10 +210,7 @@ export default function SalaryChanges() {
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-60">
             <Label>이용자</Label>
-            <Select value={selectedUserId} onValueChange={(value) => { setSelectedUserId(value); setStarted(false); }}>
-              <SelectTrigger><SelectValue placeholder="이용자 선택" /></SelectTrigger>
-              <SelectContent>{users.map((user) => <SelectItem key={user.id} value={user.id}>{user.name} ({user.phone || "연락처 없음"})</SelectItem>)}</SelectContent>
-            </Select>
+            <SearchableNameSelect label="급여변경 이용자" value={selectedUserId} onValueChange={(value) => { setSelectedUserId(value); setStarted(false); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} />
           </div>
           <Button onClick={startChange}>바우처 변경 이력 추가</Button>
           <Button variant="outline" disabled={!started} onClick={() => window.print()}>A4 인쇄</Button>

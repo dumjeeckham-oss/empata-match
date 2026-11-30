@@ -56,6 +56,7 @@ import { toast } from "@/hooks/use-toast";
 import { Trash2, PhoneCall, Edit3 } from "lucide-react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { AddHistoricalPeriod } from "@/components/AddHistoricalPeriod";
 import { AddHistoricalMatch } from "@/components/AddHistoricalMatch";
 import { WorkerScheduleOverview } from "@/components/WorkerScheduleOverview";
@@ -1862,16 +1863,11 @@ const WorkerManagement = () => {
                   </div>
                   <div>
                     <label className="text-sm font-medium">이용자</label>
-                    <Select value={matchHistoryForm?.userId || ""} onValueChange={(v) => {
+                    <SearchableNameSelect label="매칭 이력 이용자" value={matchHistoryForm?.userId || ""} onValueChange={(v) => {
                       if (!matchHistoryForm) return;
                       const u = users.find(x => x.id === v);
                       setMatchHistoryForm({...matchHistoryForm, userId: v, userName: u?.name || "", userPhone: u?.phone || ""});
-                    }}>
-                      <SelectTrigger><SelectValue placeholder="이용자 선택" /></SelectTrigger>
-                      <SelectContent>
-                        {users.map(u => <SelectItem key={u.id} value={u.id}>{u.name} ({u.phone || "연락처 없음"})</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    }} options={users.map((u) => ({ id: u.id, name: u.name, detail: u.phone || "연락처 없음" }))} />
                   </div>
                   {matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패" ? (
                     <div className="space-y-3 rounded-md border p-3">

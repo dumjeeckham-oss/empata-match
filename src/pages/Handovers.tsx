@@ -20,21 +20,9 @@ import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { formatScheduleSummary } from "@/lib/workBoard";
 import { StaffMediatedHandover } from "@/components/StaffMediatedHandover";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 
-import { Printer, Search, X, Edit2, Trash2 } from "lucide-react";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Printer, X, Edit2, Trash2 } from "lucide-react";
 
 function safeMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -71,11 +59,9 @@ export default function Handovers() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string>("");
-  const [isUserSearchOpen, setIsUserSearchOpen] = useState(false);
   const [nextWorkerId, setNextWorkerId] = useState<string>("");
-  const [isWorkerSearchOpen, setIsWorkerSearchOpen] = useState(false);
   const [selectedPrevWorkerId, setSelectedPrevWorkerId] = useState<string>("");
-  const [isPrevWorkerSearchOpen, setIsPrevWorkerSearchOpen] = useState(false);
+  const [prevSearchEditing, setPrevSearchEditing] = useState(false);
   
   const [handoverPersonName, setHandoverPersonName] = useState<string>("");
   const [handoverDate, setHandoverDate] = useState<string>(new Date().toISOString().slice(0, 10));
@@ -90,9 +76,9 @@ export default function Handovers() {
   const nextWorker = useMemo(() => workers.find((w) => w.id === nextWorkerId), [workers, nextWorkerId]);
 
   const requestedOldWorkerId = searchParams.get("oldWorkerId") || searchParams.get("prevWorkerId") || "";
-  const prevWorkerId = selectedPrevWorkerId || requestedOldWorkerId || selectedUser?.assignedHelperIds?.[0] || selectedUser?.assigned_workers?.[0] || "";
+  const prevWorkerId = selectedPrevWorkerId || (prevSearchEditing ? "" : ((userId && userId === searchParams.get("userId") ? requestedOldWorkerId : "") || selectedUser?.assignedHelperIds?.[0] || selectedUser?.assigned_workers?.[0] || ""));
   const prevWorker = useMemo(() => {
-    if (!selectedUser) return undefined;
+    if (!selectedUser || prevSearchEditing) return undefined;
     if (prevWorkerId) {
       const byId = workers.find((w) => w.id === prevWorkerId);
       if (byId) return byId;
@@ -107,10 +93,10 @@ export default function Handovers() {
       if (phone) return wPhone === phone;
       return wName === name;
     });
-  }, [selectedUser, workers, prevWorkerId]);
+  }, [selectedUser, workers, prevWorkerId, prevSearchEditing]);
 
   useEffect(() => {
-    if (!editingId) {
+    if (!editingId && !prevSearchEditing) {
       if (prevWorker?.name) {
         setHandoverPersonName(prevWorker.name);
       } else {
@@ -118,7 +104,7 @@ export default function Handovers() {
         if (fallbackName) setHandoverPersonName(fallbackName);
       }
     }
-  }, [selectedUser, prevWorker, editingId]);
+  }, [selectedUser, prevWorker, editingId, prevSearchEditing]);
 
   // 이용자/활동지원사 관리에서 담당자 교체 시 넘어온 값으로 자동 채움
   useEffect(() => {
@@ -365,6 +351,7 @@ export default function Handovers() {
     setNextWorkerId(doc.nextWorkerId);
     setHandoverPersonName(doc.handoverPersonName);
     setSelectedPrevWorkerId(doc.prevWorkerId || "");
+    setPrevSearchEditing(false);
     setHandoverDate(doc.handoverDate);
     setTakeoverPersonName(doc.takeoverPersonName);
     setTakeoverDate(doc.takeoverDate);
@@ -391,6 +378,7 @@ export default function Handovers() {
     setNextWorkerId("");
     setHandoverPersonName("");
     setSelectedPrevWorkerId("");
+    setPrevSearchEditing(false);
     setHandoverDate(new Date().toISOString().slice(0, 10));
     setTakeoverPersonName("");
     setTakeoverDate(new Date().toISOString().slice(0, 10));
@@ -669,89 +657,14 @@ export default function Handovers() {
             <div>
               <Label>이용자(수급자) 선택 *</Label>
               <div className="mt-1">
-                <Popover open={isUserSearchOpen} onOpenChange={setIsUserSearchOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={isUserSearchOpen}
-                      className="w-full justify-between"
-                    >
-                      {selectedUser?.name || "이용자 검색 및 선택"}
-                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[400px] p-0">
-                    <Command>
-                      <CommandInput placeholder="이름 또는 연락처로 검색..." />
-                      <CommandList>
-                        <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
-                        <CommandGroup>
-                          {users.map((u) => (
-                            <CommandItem
-                              key={u.id}
-                              value={`${u.name} ${u.phone}`}
-                              onSelect={() => {
-                                setUserId(u.id!);
-                                setIsUserSearchOpen(false);
-                              }}
-                            >
-                              <div className="flex flex-col">
-                                <span className="font-medium">{u.name}</span>
-                                <span className="text-xs text-muted-foreground">{u.phone}</span>
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
+                <SearchableNameSelect label="인계인수서 이용자" value={userId} onValueChange={(id) => { setUserId(id); setSelectedPrevWorkerId(""); setPrevSearchEditing(false); setHandoverPersonName(""); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} />
               </div>
             </div>
 
             <div>
               <Label>후임(인수자) 활동지원사 선택 *</Label>
               <div className="mt-1">
-                <Popover open={isWorkerSearchOpen} onOpenChange={setIsWorkerSearchOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={isWorkerSearchOpen}
-                      className="w-full justify-between"
-                    >
-                      {nextWorker ? labelWithLast4(nextWorker.name, nextWorker.phone) : "활동지원사 검색 및 선택"}
-                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[400px] p-0">
-                    <Command>
-                      <CommandInput placeholder="이름 또는 연락처로 검색..." />
-                      <CommandList>
-                        <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
-                        <CommandGroup>
-                          {workers.filter((worker) => !isWorkerRetired(worker)).map((w) => (
-                            <CommandItem
-                              key={w.id}
-                              value={`${w.name} ${w.phone}`}
-                              onSelect={() => {
-                                setNextWorkerId(w.id!);
-                                setTakeoverPersonName(w.name);
-                                setIsWorkerSearchOpen(false);
-                              }}
-                            >
-                              <div className="flex flex-col">
-                                <span className="font-medium">{w.name} ({w.phone})</span>
-                                <span className="text-xs text-muted-foreground">{w.contractStatus} · {w.experience}</span>
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
+                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => !isWorkerRetired(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} />
               </div>
             </div>
           </div>
@@ -778,43 +691,7 @@ export default function Handovers() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>인계자(전임 활동지원사) *</Label>
-              <Popover open={isPrevWorkerSearchOpen} onOpenChange={setIsPrevWorkerSearchOpen}>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" role="combobox" aria-expanded={isPrevWorkerSearchOpen} className="w-full justify-between">
-                    {prevWorker ? labelWithLast4(prevWorker.name, prevWorker.phone) : "퇴사자 포함 전체 활동지원사 검색"}
-                    <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[min(400px,calc(100vw-2rem))] p-0">
-                  <Command>
-                    <CommandInput placeholder="이름 또는 연락처로 검색..." />
-                    <CommandList>
-                      <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
-                      <CommandGroup heading="재직·대기·퇴사 전체">
-                        {workers.map((worker) => (
-                          <CommandItem
-                            key={worker.id}
-                            value={`${worker.name} ${worker.phone}`}
-                            onSelect={() => {
-                              setSelectedPrevWorkerId(worker.id || "");
-                              setHandoverPersonName(worker.name);
-                              setIsPrevWorkerSearchOpen(false);
-                            }}
-                          >
-                            <div className="flex w-full items-center justify-between gap-2">
-                              <div className="flex flex-col">
-                                <span className="font-medium">{worker.name} ({worker.phone})</span>
-                                <span className="text-xs text-muted-foreground">{worker.experience || "경력 미등록"}</span>
-                              </div>
-                              <Badge variant={isWorkerRetired(worker) ? "secondary" : "outline"}>{isWorkerRetired(worker) ? "퇴사" : worker.contractStatus}</Badge>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
+              <SearchableNameSelect label="인계자 활동지원사" value={prevWorker?.id || ""} onValueChange={(id) => { setPrevSearchEditing(!id); setSelectedPrevWorkerId(id); setHandoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} placeholder="퇴사자 포함 이름 또는 연락처 검색" />
               <Input list="handover-person-options" value={handoverPersonName} onChange={(e) => setHandoverPersonName(e.target.value)} placeholder="선택한 전임 활동지원사 이름" />
               <p className="text-xs text-muted-foreground">퇴사한 활동지원사도 이름·연락처로 검색됩니다.</p>
             </div>

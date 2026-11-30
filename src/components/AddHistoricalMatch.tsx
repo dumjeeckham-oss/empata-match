@@ -8,6 +8,7 @@ import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import type { DocumentMatchingHistoryEntry, ServiceUser, Worker } from "@/types";
 
 function todayLocal() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
@@ -55,7 +56,7 @@ export function AddHistoricalMatch({ userId: fixedUser, workerId: fixedWorker, u
   if (!open) return <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>＋ 과거 매칭 이력 추가</Button>;
   return <div className="space-y-3 rounded-md border p-3">
     <p className="text-xs text-muted-foreground">종료된 과거 기간을 추가하며 현재 담당 배정과 시간표는 바뀌지 않습니다.</p>
-    <div><Label>{fixedUser ? "활동지원사" : "이용자"}</Label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={otherId} onChange={(e) => setOtherId(e.target.value)}><option value="">선택해주세요</option>{(fixedUser ? workers : users).map((item) => <option key={item.id} value={item.id}>{item.name} {item.phone ? `(${item.phone})` : ""}</option>)}</select></div>
+    <div><Label>{fixedUser ? "활동지원사" : "이용자"}</Label><SearchableNameSelect label={fixedUser ? "과거 매칭 활동지원사" : "과거 매칭 이용자"} value={otherId} onValueChange={setOtherId} options={(fixedUser ? workers : users).map((item) => ({ id: item.id, name: item.name, detail: item.phone || "연락처 없음" }))} /></div>
     <div className="flex flex-wrap gap-3"><div><Label>시작일</Label><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div><div><Label>종료일</Label><Input type="date" min={start || undefined} value={end} onChange={(e) => setEnd(e.target.value)} /></div></div>
     <div><Label>비고 (선택)</Label><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
     <div className="flex gap-2"><Button type="button" size="sm" disabled={saving || !otherId} onClick={() => void save()}>과거 매칭 저장</Button><Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setOpen(false)}>취소</Button></div>
