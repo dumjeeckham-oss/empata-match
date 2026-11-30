@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 const mocks = vi.hoisted(() => ({
   add: vi.fn().mockResolvedValue("new"), update: vi.fn().mockResolvedValue(undefined), sync: vi.fn().mockResolvedValue(undefined),
@@ -16,6 +16,7 @@ vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 vi.mock("@/components/StaffMediatedHandover", () => ({ StaffMediatedHandover: () => null }));
 vi.mock("@/components/SpellCheckButton", () => ({ SpellCheckButton: () => null }));
 import Handovers from "@/pages/Handovers";
+import { toast } from "@/hooks/use-toast";
 afterEach(() => { cleanup(); mocks.add.mockClear(); mocks.update.mockClear(); mocks.sync.mockClear(); mocks.docs.length = 0; vi.restoreAllMocks(); });
 describe("과거 인계인수서 보완", () => {
   it("이용자 이력에서 이용자와 퇴사한 전임자를 복원하고 퇴사 후임을 선택해 서류만 저장한다", async () => {
@@ -65,6 +66,36 @@ describe("과거 인계인수서 보완", () => {
     fireEvent.change(end, { target: { value: "2025-12-01" } });
     await waitFor(() => expect(screen.getByLabelText("인계자 활동지원사")).toHaveValue("이전 지원사"));
     expect(screen.getByRole("status")).toHaveTextContent("이전 지원사");
+  });
+
+  it("인쇄 양식은 업무 내용이 유의사항보다 위에 있고 별도 창을 열지 않는다", async () => {
+    vi.useFakeTimers();
+    const open = vi.spyOn(window, "open");
+    mocks.docs.push({ id: "print-doc", userId: "u", userName: "테스트 이용자", userPhone: "", handoverDate: "2025-12-01", takeoverDate: "2025-12-01", handoverPersonName: "이전 지원사", takeoverPersonName: "현재 지원사", prevWorkerId: "old", nextWorkerId: "current", reason: "담당 변경", handoverTasks: "업무 내용", notes: "유의 내용" });
+    const view = render(<MemoryRouter><Handovers /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "인쇄" }));
+    const sheet = view.container.querySelector<HTMLElement>(".handover-print-sheet")!;
+    const disability = within(sheet).getByText("장애유형");
+    const tasks = within(sheet).getByText("인계 인수 업무 내용");
+    const notes = within(sheet).getByText("서비스 제공시 유의 사항 및 중요 문제점");
+    expect(disability.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tasks.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title="인계인수서 인쇄"]')!;
+    expect(frame).toBeInTheDocument();
+    const printWindow = frame.contentWindow!;
+    const print = vi.spyOn(printWindow, "print").mockImplementation(() => {});
+    vi.spyOn(printWindow, "focus").mockImplementation(() => {});
+    Object.defineProperty(printWindow.document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+    Object.defineProperty(HTMLImageElement.prototype, "decode", { value: () => Promise.resolve(), configurable: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    expect(print, JSON.stringify(vi.mocked(toast).mock.calls)).toHaveBeenCalledOnce();
+    expect(printWindow.document.body.textContent).toContain("업무 내용");
+    const afterPrint = printWindow.document.createEvent("Event");
+    afterPrint.initEvent("afterprint", false, false);
+    act(() => printWindow.dispatchEvent(afterPrint));
+    expect(document.querySelector('iframe[title="인계인수서 인쇄"]')).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 
 });

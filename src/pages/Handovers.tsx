@@ -452,16 +452,26 @@ export default function Handovers() {
   };
 
   const handlePrint = (doc: HandoverDocument) => {
-    const printWindow = window.open("", "_blank");
+    // 별도 브라우저 창을 열지 않고 현재 화면의 숨겨진 프레임에서 인쇄한다.
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.title = "인계인수서 인쇄";
+    Object.assign(frame.style, { position: "fixed", width: "0", height: "0", border: "0", opacity: "0" });
+    document.body.appendChild(frame);
+    const printWindow = frame.contentWindow;
     if (!printWindow) {
-      toast({ title: "인쇄 창을 열 수 없습니다", description: "브라우저의 팝업 차단을 해제한 뒤 다시 시도해주세요.", variant: "destructive" });
+      frame.remove();
+      toast({ title: "인쇄 화면을 준비하지 못했습니다", description: "다시 시도해주세요.", variant: "destructive" });
       return;
     }
+    const cleanup = () => { frame.remove(); setPrintDoc(null); };
+    printWindow.addEventListener("afterprint", cleanup, { once: true });
     setPrintDoc(doc);
     setTimeout(async () => {
+      try {
       const source = document.querySelector(".handover-print-sheet");
-      if (!source || printWindow.closed) {
-        if (!printWindow.closed) printWindow.close();
+      if (!source || !frame.isConnected) {
+        cleanup();
         toast({ title: "인쇄 양식을 준비하지 못했습니다", description: "다시 시도해주세요.", variant: "destructive" });
         return;
       }
@@ -498,7 +508,7 @@ export default function Handovers() {
       const sheet = source.cloneNode(true) as HTMLElement;
       const logo = sheet.querySelector<HTMLElement>(".handover-print-logo");
       if (!logo) {
-        printWindow.close();
+        cleanup();
         toast({ title: "인쇄 양식을 준비하지 못했습니다", description: "다시 시도해주세요.", variant: "destructive" });
         return;
       }
@@ -523,7 +533,7 @@ export default function Handovers() {
         };
         resize(minimum);
         if (sheet.getBoundingClientRect().height > availableHeight) {
-          printWindow.close();
+          cleanup();
           toast({ title: "인쇄 양식을 한 장에 맞출 수 없습니다", description: "인계 내용을 나누어 작성한 뒤 다시 시도해주세요.", variant: "destructive" });
           return;
         }
@@ -537,6 +547,10 @@ export default function Handovers() {
       }
       printWindow.focus();
       printWindow.print();
+      } catch (error) {
+        cleanup();
+        toast({ title: "인쇄 양식을 준비하지 못했습니다", description: error instanceof Error ? error.message : "다시 시도해주세요.", variant: "destructive" });
+      }
     }, 150);
   };
 
@@ -650,12 +664,12 @@ export default function Handovers() {
                   <td>{getHandoverSupportSummary(printDoc)}</td>
                 </tr>
                 <tr>
-                  <th>서비스 제공시 유의 사항 및 중요 문제점</th>
-                  <td colSpan={3} className="print-important">{printDoc.notes || "—"}</td>
-                </tr>
-                <tr>
                   <th>인계 인수 업무 내용</th>
                   <td colSpan={3} className="print-textbox">{printDoc.handoverTasks || "—"}</td>
+                </tr>
+                <tr>
+                  <th>서비스 제공시 유의 사항 및 중요 문제점</th>
+                  <td colSpan={3} className="print-important">{printDoc.notes || "—"}</td>
                 </tr>
               </tbody>
             </table>
