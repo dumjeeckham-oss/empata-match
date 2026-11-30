@@ -1837,7 +1837,7 @@ const UserManagement = () => {
   const getHandoverForMatch = (match: MatchingHistoryRecord) => {
     return selectedHandoverDocs.find((doc) =>
       doc.userId === match.userId &&
-      (doc.prevWorkerId === match.workerId || doc.nextWorkerId === match.workerId) &&
+      ((!!match.id && doc.sourceMatchingHistoryId === match.id) || (!!match.workerId && (doc.prevWorkerId === match.workerId || doc.nextWorkerId === match.workerId))) &&
       (!match.endDate || doc.handoverDate === match.endDate || doc.takeoverDate === match.endDate || doc.handoverDate === match.date || doc.takeoverDate === match.date)
     );
   };
@@ -1845,7 +1845,9 @@ const UserManagement = () => {
   const openHandoverFromMatch = (match: MatchingHistoryRecord) => {
     const params = new URLSearchParams({
       userId: match.userId,
-      oldWorkerId: match.workerId,
+      oldWorkerId: match.workerId || "",
+      matchId: match.id || "",
+      historyOnly: "1",
       endDate: match.endDate || match.date,
     });
     navigate(`/handovers?${params.toString()}`);

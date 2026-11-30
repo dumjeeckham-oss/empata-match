@@ -298,6 +298,9 @@ export interface HandoverDocument {
   nextWorkerPhone?: string;
   handoverTasks?: string;
   notes?: string;
+  /** 과거 서류만 보완하며 현재 배정을 변경하지 않는 기록 */
+  historicalRecordOnly?: boolean;
+  sourceMatchingHistoryId?: string;
   handoverKind?: "staff_intake" | "staff_to_worker";
   staffStage?: "pending" | "completed";
   staffId?: string;

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
 import { isWorkerRetired } from "@/lib/statusLifecycle";
@@ -16,6 +16,7 @@ import { toast } from "@/hooks/use-toast";
 import { Timestamp } from "@/lib/firebase";
 import { syncUserToWorkers } from "@/lib/assignments";
 import { buildHandoverDocumentHistory, findExistingMatchForHandover } from "@/lib/handoverHistory";
+import { resolveHistoricalWorker } from "@/lib/handoverBackfill";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { formatScheduleSummary } from "@/lib/workBoard";
@@ -57,6 +58,8 @@ export default function Handovers() {
 
 
 
+  const resolvedHistoryLink = useRef("");
+  const [historyOnly, setHistoryOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string>("");
   const [nextWorkerId, setNextWorkerId] = useState<string>("");
@@ -82,6 +85,7 @@ export default function Handovers() {
     if (prevWorkerId) {
       const byId = workers.find((w) => w.id === prevWorkerId);
       if (byId) return byId;
+      return undefined;
     }
     const name = (selectedUser.assignedHelperNames?.[0] || "").trim();
     const phone = normalizePhone(selectedUser.assignedHelperPhones?.[0] || "");
@@ -100,11 +104,11 @@ export default function Handovers() {
       if (prevWorker?.name) {
         setHandoverPersonName(prevWorker.name);
       } else {
-        const fallbackName = (selectedUser?.assignedHelperNames?.[0] || "").trim();
+        const fallbackName = prevWorkerId ? "" : (selectedUser?.assignedHelperNames?.[0] || "").trim();
         if (fallbackName) setHandoverPersonName(fallbackName);
       }
     }
-  }, [selectedUser, prevWorker, editingId, prevSearchEditing]);
+  }, [selectedUser, prevWorker, prevWorkerId, editingId, prevSearchEditing]);
 
   // 이용자/활동지원사 관리에서 담당자 교체 시 넘어온 값으로 자동 채움
   useEffect(() => {
@@ -114,11 +118,26 @@ export default function Handovers() {
     if (qUserId) setUserId(qUserId);
     if (requestedOldWorkerId) setSelectedPrevWorkerId(requestedOldWorkerId);
     if (qNextWorkerId) setNextWorkerId(qNextWorkerId);
-    if (qEndDate) setHandoverDate(qEndDate);
+    if (qEndDate) { setHandoverDate(qEndDate); if (searchParams.get("historyOnly") === "1") setTakeoverDate(qEndDate); }
+    setHistoryOnly(searchParams.get("historyOnly") === "1");
     if (qUserId && !reason) setReason("담당 활동지원사 변경");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+
+  // 구형 매칭 이력은 이름·전화번호가 유일하게 일치할 때만 전임자를 연결한다.
+  useEffect(() => {
+    const matchId = searchParams.get("matchId") || "";
+    const requestedUser = searchParams.get("userId") || "";
+    if (!matchId || matchingLoading || workersLoading || matchingError || workersError || resolvedHistoryLink.current === matchId || userId !== requestedUser) return;
+    const record = matchingLogs.find((item) => item.id === matchId && item.userId === requestedUser);
+    if (!record) return;
+    const worker = resolveHistoricalWorker(record, workers);
+    resolvedHistoryLink.current = matchId;
+    setSelectedPrevWorkerId(worker?.id || "");
+    setPrevSearchEditing(!worker);
+    setHandoverPersonName(worker?.name || "");
+  }, [searchParams, userId, matchingLoading, workersLoading, matchingError, workersError, matchingLogs, workers]);
 
   // 담당 변경 내역을 매칭 히스토리에 자동 기록 (전임 해제 + 후임 매칭)
   const recordHandoverHistory = async (
@@ -196,6 +215,10 @@ export default function Handovers() {
         alert("❌ 저장 불가: 인계 사유는 필수입니다.");
         return;
       }
+      if (!historyOnly && nextWorker && isWorkerRetired(nextWorker)) {
+        alert("현재 인계에는 퇴사한 활동지원사를 배정할 수 없습니다. 과거 서류 작성이라면 과거 기록 보완을 선택해주세요.");
+        return;
+      }
       if (!nextWorker?.id) {
         alert("❌ 저장 불가: 후임 활동지원사를 선택해주세요.");
         return;
@@ -208,6 +231,15 @@ export default function Handovers() {
         alert("전담인력이 중간에서 인계하는 경우 위의 '전임 → 전담인력' 또는 '전담인력 → 후임' 절차를 사용해주세요. 직접 인계는 선택한 활동지원사의 이름과 인계·인수자 이름이 같아야 합니다.");
         return;
       }
+
+      if (historyOnly && takeoverDate < handoverDate) {
+        alert("인수일은 인계일보다 빠를 수 없습니다.");
+        return;
+      }
+      const sourceRecord = matchingLogs.find((item) => item.id === searchParams.get("matchId") && item.userId === selectedUser.id);
+      const existingDoc = editingId ? docs.find((item) => item.id === editingId) : undefined;
+      const existingSource = existingDoc?.userId === selectedUser.id && existingDoc.prevWorkerId === prevWorker.id ? existingDoc.sourceMatchingHistoryId : "";
+      const sourceMatchingHistoryId = historyOnly && sourceRecord && resolveHistoricalWorker(sourceRecord, workers)?.id === prevWorker.id ? sourceRecord.id || "" : existingSource || "";
 
       const transferredSchedule = (prevWorker?.id ? selectedUser.assignmentSchedules?.[prevWorker.id] : undefined) || selectedUser.weeklySchedule || [];
 
@@ -222,6 +254,8 @@ export default function Handovers() {
       });
 
       const payload: Omit<HandoverDocument, "id"> = {
+        historicalRecordOnly: historyOnly,
+        sourceMatchingHistoryId,
         userId: selectedUser.id!,
         userName: selectedUser.name,
         userPhone: selectedUser.phone,
@@ -244,6 +278,15 @@ export default function Handovers() {
         handoverTasks: handoverTasks.trim(),
         updatedAt: Timestamp.now(),
       };
+
+      if (historyOnly) {
+        // 과거 서류 보완은 현재 배정, 근무 상태, 매칭 이력을 변경하지 않는다.
+        if (editingId) await updateHandover(editingId, payload);
+        else await addHandover({ ...payload, createdAt: Timestamp.now() });
+        toast({ title: "과거 인계·인수서를 저장했습니다", description: "현재 담당 배정과 활동지원사 상태는 유지됩니다." });
+        resetForm();
+        return;
+      }
 
       if (editingId) {
         // 기존 인계·인수서 수정
@@ -347,6 +390,7 @@ export default function Handovers() {
   const handleEdit = (doc: HandoverDocument) => {
     if (doc.handoverKind) { toast({ title: "전담인력 인계 기록은 직접 수정할 수 없습니다", description: "연결된 서비스 이력을 보존하기 위해 담당자와 확인해주세요.", variant: "destructive" }); return; }
     setEditingId(doc.id);
+    setHistoryOnly(Boolean(doc.historicalRecordOnly));
     setUserId(doc.userId);
     setNextWorkerId(doc.nextWorkerId);
     setHandoverPersonName(doc.handoverPersonName);
@@ -374,6 +418,7 @@ export default function Handovers() {
 
   const resetForm = () => {
     setEditingId(null);
+    setHistoryOnly(false);
     setUserId("");
     setNextWorkerId("");
     setHandoverPersonName("");
@@ -653,6 +698,7 @@ export default function Handovers() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); if (!event.target.checked && nextWorker && isWorkerRetired(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label>이용자(수급자) 선택 *</Label>
@@ -664,7 +710,7 @@ export default function Handovers() {
             <div>
               <Label>후임(인수자) 활동지원사 선택 *</Label>
               <div className="mt-1">
-                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => !isWorkerRetired(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} />
+                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || !isWorkerRetired(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"}${isWorkerRetired(worker) ? " · 퇴사" : ""}` }))} />
               </div>
             </div>
           </div>
@@ -745,7 +791,7 @@ export default function Handovers() {
               {sortedDocs.map((d) => (
                 <div key={d.id} className="p-3 text-sm flex flex-col gap-2 hover:bg-muted/30 transition-colors">
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                    <div className="font-medium">{d?.userName || "이름없음"} ({d?.userPhone || "-"})</div>
+                    <div className="font-medium">{d?.userName || "이름없음"} ({d?.userPhone || "-"}) {d.historicalRecordOnly && <Badge variant="secondary">과거 기록 보완</Badge>}</div>
                     <div className="text-muted-foreground">{d?.handoverDate || "-"} · {d?.reason || "-"}</div>
                   </div>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
