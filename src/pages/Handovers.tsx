@@ -705,7 +705,7 @@ export default function Handovers() {
 
       <details className="no-print rounded-lg border-2 border-blue-300 bg-blue-50/40">
         <summary className="cursor-pointer px-4 py-3 font-semibold text-blue-900">전담인력 인계인수 작성 · 누르면 펼치기/접기</summary>
-        <div className="px-2 pb-2"><StaffMediatedHandover users={users} workers={workers} docs={docs} matchingLogs={matchingLogs} dataLoading={usersLoading || workersLoading || loading || matchingLoading} dataError={Boolean(usersError || workersError || docsError || matchingError)} /></div>
+        <div className="px-2 pb-2"><StaffMediatedHandover addHistorical={addHandover} users={users} workers={workers} docs={docs} matchingLogs={matchingLogs} dataLoading={usersLoading || workersLoading || loading || matchingLoading} dataError={Boolean(usersError || workersError || docsError || matchingError)} /></div>
       </details>
 
       <details ref={directHandoverSection} className="no-print rounded-lg border-2 border-amber-300 bg-amber-50/40">
@@ -823,7 +823,7 @@ export default function Handovers() {
                   </div>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                     <div className="text-xs text-muted-foreground">
-                      {d.handoverKind ? <>인계: {d.handoverPersonName} → {d.takeoverPersonName} {d.handoverKind === "staff_intake" && (d.staffStage === "pending" ? "(후임 인계 대기)" : "(후임 인계 완료)")}</> : <>담당 변경: {d?.prevWorkerName ? labelWithLast4(d.prevWorkerName, d?.prevWorkerPhone || "") : "미배정"} → {d?.nextWorkerName ? labelWithLast4(d.nextWorkerName, d?.nextWorkerPhone || "") : "—"}</>}
+                      {d.handoverKind ? <>인계: {d.handoverPersonName} → {d.takeoverPersonName} {d.handoverKind === "staff_intake" && !d.historicalRecordOnly && (d.staffStage === "pending" ? "(후임 인계 대기)" : "(후임 인계 완료)")}</> : <>담당 변경: {d?.prevWorkerName ? labelWithLast4(d.prevWorkerName, d?.prevWorkerPhone || "") : "미배정"} → {d?.nextWorkerName ? labelWithLast4(d.nextWorkerName, d?.nextWorkerPhone || "") : "—"}</>}
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm" onClick={() => handlePrint(d)}>
