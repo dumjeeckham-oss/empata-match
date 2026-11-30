@@ -67,7 +67,7 @@ export function StaffMediatedHandover({ users, workers, docs, matchingLogs, data
     } catch (error) { toast({ title: "인계·인수서를 저장하지 못했습니다", description: error instanceof Error ? error.message : "다시 시도해주세요.", variant: "destructive" }); }
     finally { setSaving(false); }
   };
-  return <Card className="no-print"><CardHeader><CardTitle className="text-base">전담인력이 중간에서 인계하는 경우</CardTitle></CardHeader><CardContent className="space-y-4">
+  return <Card className="no-print border-blue-300 bg-blue-50/40"><CardHeader><CardTitle className="text-base text-blue-900">전담인력이 중간에서 인계하는 경우</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-sm text-muted-foreground">① 전임 지원사에게서 전담인력이 인수하면 전임 서비스만 종료됩니다. ② 후임 지원사에게 인계할 때 매칭이 시작됩니다.</p>
     {staffLoading ? <p className="text-sm">전담인력 명단을 불러오는 중입니다.</p> : staffError ? <p className="text-sm text-destructive">전담인력 명단을 불러오지 못했습니다.</p> : <HandoverStaffDirectory people={people} />}
     {dataError && <p className="text-sm text-destructive">이용자 또는 활동지원사 정보를 불러오지 못했습니다. 다시 확인해주세요.</p>}

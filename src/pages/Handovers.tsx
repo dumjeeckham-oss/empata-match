@@ -59,6 +59,7 @@ export default function Handovers() {
 
 
   const resolvedHistoryLink = useRef("");
+  const directHandoverSection = useRef<HTMLDetailsElement>(null);
   const [historyOnly, setHistoryOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string>("");
@@ -115,7 +116,7 @@ export default function Handovers() {
     const qUserId = searchParams.get("userId") || "";
     const qNextWorkerId = searchParams.get("nextWorkerId") || "";
     const qEndDate = searchParams.get("endDate") || "";
-    if (qUserId) setUserId(qUserId);
+    if (qUserId) { setUserId(qUserId); if (directHandoverSection.current) directHandoverSection.current.open = true; }
     if (requestedOldWorkerId) setSelectedPrevWorkerId(requestedOldWorkerId);
     if (qNextWorkerId) setNextWorkerId(qNextWorkerId);
     if (qEndDate) { setHandoverDate(qEndDate); if (searchParams.get("historyOnly") === "1") setTakeoverDate(qEndDate); }
@@ -389,6 +390,7 @@ export default function Handovers() {
 
   const handleEdit = (doc: HandoverDocument) => {
     if (doc.handoverKind) { toast({ title: "전담인력 인계 기록은 직접 수정할 수 없습니다", description: "연결된 서비스 이력을 보존하기 위해 담당자와 확인해주세요.", variant: "destructive" }); return; }
+    if (directHandoverSection.current) directHandoverSection.current.open = true;
     setEditingId(doc.id);
     setHistoryOnly(Boolean(doc.historicalRecordOnly));
     setUserId(doc.userId);
@@ -684,9 +686,14 @@ export default function Handovers() {
         <Badge variant="secondary">{sortedDocs.length}건</Badge>
       </div>
 
-      <StaffMediatedHandover users={users} workers={workers} docs={docs} matchingLogs={matchingLogs} dataLoading={usersLoading || workersLoading || loading || matchingLoading} dataError={Boolean(usersError || workersError || docsError || matchingError)} />
+      <details className="no-print rounded-lg border-2 border-blue-300 bg-blue-50/40">
+        <summary className="cursor-pointer px-4 py-3 font-semibold text-blue-900">전담인력 인계인수 작성 · 누르면 펼치기/접기</summary>
+        <div className="px-2 pb-2"><StaffMediatedHandover users={users} workers={workers} docs={docs} matchingLogs={matchingLogs} dataLoading={usersLoading || workersLoading || loading || matchingLoading} dataError={Boolean(usersError || workersError || docsError || matchingError)} /></div>
+      </details>
 
-      <Card className="no-print">
+      <details ref={directHandoverSection} className="no-print rounded-lg border-2 border-amber-300 bg-amber-50/40">
+        <summary className="cursor-pointer px-4 py-3 font-semibold text-amber-900">활동지원사 간 인계인수 작성 · 누르면 펼치기/접기</summary>
+      <Card className="no-print border-amber-200">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">
             {editingId ? "직접 인계·인수서 수정" : "활동지원사 간 직접 인계·인수서"}
@@ -778,6 +785,7 @@ export default function Handovers() {
           </div>
         </CardContent>
       </Card>
+      </details>
 
       <Card className="no-print">
         <CardHeader>
@@ -787,11 +795,11 @@ export default function Handovers() {
           {sortedDocs.length === 0 ? (
             <p className="text-sm text-muted-foreground">작성된 인계·인수서가 없습니다.</p>
           ) : (
-            <div className="divide-y border rounded-md">
+            <div className="max-h-[60vh] min-h-32 overflow-y-auto divide-y border rounded-md" tabIndex={0} role="region" aria-label="작성 완료된 인계인수 목록">
               {sortedDocs.map((d) => (
-                <div key={d.id} className="p-3 text-sm flex flex-col gap-2 hover:bg-muted/30 transition-colors">
+                <div key={d.id} className={`p-3 text-sm flex flex-col gap-2 border-l-4 ${d.handoverKind ? "border-blue-500 bg-blue-50" : "border-amber-500 bg-amber-50"}`}>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1">
-                    <div className="font-medium">{d?.userName || "이름없음"} ({d?.userPhone || "-"}) {d.historicalRecordOnly && <Badge variant="secondary">과거 기록 보완</Badge>}</div>
+                    <div className="font-medium"><span className={`mr-2 inline-block rounded px-2 py-1 text-xs font-bold ${d.handoverKind ? "bg-blue-700 text-white" : "bg-amber-700 text-white"}`}>{d.handoverKind ? "전담인력 인계" : "활동지원사 간 인계"}</span>{d?.userName || "이름없음"} ({d?.userPhone || "-"}) {d.historicalRecordOnly && <Badge variant="secondary">과거 기록 보완</Badge>}</div>
                     <div className="text-muted-foreground">{d?.handoverDate || "-"} · {d?.reason || "-"}</div>
                   </div>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
