@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ClipboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
 import { HANDOVER_STAFF_COLLECTION, SALARY_CHANGES_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
@@ -19,6 +20,17 @@ import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
+
+function pasteWithoutQuotes<T extends HTMLInputElement | HTMLTextAreaElement>(event: ClipboardEvent<T>, updateValue: (value: string) => void) {
+  event.preventDefault();
+  const field = event.currentTarget;
+  const pastedText = event.clipboardData.getData("text").replace(/\r\n?/g, "\n").replace(/["“”]/g, "");
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? start;
+  const nextValue = field.value.slice(0, start) + pastedText + field.value.slice(end);
+  updateValue(nextValue);
+  requestAnimationFrame(() => field.setSelectionRange(start + pastedText.length, start + pastedText.length));
+}
 
 type Draft = {
   nextTier: number;
@@ -74,8 +86,12 @@ export default function SalaryChanges() {
       const element = printRef.current;
       if (!element) return;
       const availableHeightPx = 281 * 96 / 25.4;
+      const previousHeight = element.style.height;
+      element.style.height = "auto";
       const contentHeightPx = element.scrollHeight;
       const scale = Math.min(1, (availableHeightPx * 0.9) / Math.max(contentHeightPx, 1));
+      if (previousHeight) element.style.height = previousHeight;
+      else element.style.removeProperty("height");
       element.style.setProperty("--salary-print-scale", String(scale));
     };
     const resetAfterPrint = () => printRef.current?.style.removeProperty("--salary-print-scale");
@@ -254,7 +270,7 @@ export default function SalaryChanges() {
 
   return (
     <div className="space-y-5">
-      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { margin-bottom: 2mm !important; } .salary-print h2 { font-size: 16pt; } .salary-print table { font-size: 8.5pt; line-height: 1.15; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { margin-top: 3mm !important; } .salary-print .salary-logo { margin-top: 3mm !important; height: 10mm !important; } .no-print { display: none !important; } }'}</style>
+      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; height: 281mm; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { flex: 0 0 auto; margin-bottom: 2mm !important; } .salary-print h2 { font-size: 19pt; } .salary-print table { flex: 1 1 auto; height: 100%; table-layout: fixed; font-size: 9pt; line-height: 1.2; } .salary-print tbody { height: 100%; } .salary-print tbody tr:nth-child(1) { height: 6%; } .salary-print tbody tr:nth-child(2) { height: 6%; } .salary-print tbody tr:nth-child(3) { height: 6%; } .salary-print tbody tr:nth-child(4) { height: 8%; } .salary-print tbody tr:nth-child(5) { height: 21%; } .salary-print tbody tr:nth-child(6) { height: 9%; } .salary-print tbody tr:nth-child(7) { height: 11%; } .salary-print tbody tr:nth-child(8) { height: 11%; } .salary-print tbody tr:nth-child(9) { height: 13%; } .salary-print tbody tr:nth-child(10) { height: 8%; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { flex: 0 0 auto; margin-top: 3mm !important; } .salary-print .salary-logo { flex: 0 0 auto; margin-top: 3mm !important; height: 12mm !important; } .no-print { display: none !important; } }'}</style>
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">급여변경 사유서</h1>
@@ -292,10 +308,10 @@ export default function SalaryChanges() {
             <div><Label>변경 후 시간</Label><Input type="number" min={0} value={draft.nextHours} onChange={(event) => setDraft((item) => ({ ...item, nextHours: Number(event.target.value) || 0 }))} /></div>
             {draft.nextTier === 0 && <div><Label>구간명</Label><Input value={draft.nextTierLabel} onChange={(event) => setDraft((item) => ({ ...item, nextTierLabel: event.target.value }))} /></div>}
             <div><Label>급여변경 적용일</Label><Input id="salary-effective-date" type="date" value={draft.effectiveDate} onChange={(event) => setDraft((item) => ({ ...item, effectiveDate: event.target.value }))} /></div>
-            <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
-            <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
-            <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
-            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Input className="mt-2" placeholder="추가 지원내용 직접 입력" value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} /></div>
+            <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, counselingNotes: value })))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
+            <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, changeReason: value })))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
+            <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, currentSupportDetail: value })))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
+            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Label className="mt-2 block">급여제공 변경내역</Label><Textarea aria-label="급여제공 변경내역" placeholder="변경 내용을 입력하거나 붙여넣으세요." value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, nextSupportDetail: value })))} /></div>
             <div><Label>담당자(현재 전담인력)</Label><Select value={draft.staffId || "none"} onValueChange={(id) => setDraft((item) => ({ ...item, staffId: id === "none" ? "" : id }))} disabled={staffLoading || Boolean(staffError)}><SelectTrigger aria-label="담당자(현재 전담인력)"><SelectValue placeholder={staffLoading ? "명단 불러오는 중" : "전담인력 선택"} /></SelectTrigger><SelectContent><SelectItem value="none">선택해 주세요</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.role} {person.name}</SelectItem>)}</SelectContent></Select>{staffLoading && <p className="mt-1 text-xs text-muted-foreground">현재 전담인력 명단을 불러오고 있습니다.</p>}{staffError && <p className="mt-1 text-xs text-destructive">전담인력 명단을 불러오지 못했습니다. 다시 접속한 뒤 확인해 주세요.</p>}</div>
             <div><Label>작성일자</Label><Input type="date" value={draft.writtenDate} onChange={(event) => setDraft((item) => ({ ...item, writtenDate: event.target.value }))} /></div>
             <div className="md:col-span-2 flex flex-wrap gap-3">{CONFIRMATIONS.map((item) => <label key={item} className="flex items-center gap-2"><Checkbox checked={draft.confirmations.includes(item)} onCheckedChange={() => toggleConfirmation(item)} />{item}</label>)}</div>
