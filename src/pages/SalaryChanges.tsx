@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SpellCheckButton } from "@/components/SpellCheckButton";
 import { toast } from "@/hooks/use-toast";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
-import { formatVoucherTier } from "@/lib/userVoucher";
+import { formatVoucherTier, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
@@ -22,6 +22,7 @@ const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이�
 type Draft = {
   nextTier: number;
   nextTierLabel: string;
+  nextIncomeType: string;
   nextHours: number;
   counselingNotes: string;
   changeReason: string;
@@ -36,6 +37,7 @@ type Draft = {
 const emptyDraft: Draft = {
   nextTier: 1,
   nextTierLabel: "",
+  nextIncomeType: "",
   nextHours: VOUCHER_HOURS[1],
   counselingNotes: "",
   changeReason: "",
@@ -63,6 +65,7 @@ export default function SalaryChanges() {
   if (error) return <div className="rounded-lg border border-destructive/30 p-4 text-destructive">{error}</div>;
 
   const selectedUser = users.find((user) => user.id === selectedUserId);
+  const editingDocument = documents.find((item) => item.id === editingDocumentId);
 
   const startChange = () => {
     if (!selectedUser) {
@@ -74,6 +77,7 @@ export default function SalaryChanges() {
       ...emptyDraft,
       nextTier: selectedUser.voucherTier,
       nextTierLabel: selectedUser.voucherTierLabel || "",
+      nextIncomeType: selectedUser.voucherIncomeType || "",
       nextHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
       nextSupportTypes: [...(selectedUser.supportTypes || [])],
       effectiveDate: today,
@@ -89,6 +93,7 @@ export default function SalaryChanges() {
     setDraft({
       nextTier: documentItem.nextTier,
       nextTierLabel: documentItem.nextTierLabel || "",
+      nextIncomeType: documentItem.nextIncomeType ?? users.find((user) => user.id === documentItem.userId)?.voucherIncomeType ?? "",
       nextHours: documentItem.nextHours,
       counselingNotes: documentItem.counselingNotes,
       changeReason: documentItem.changeReason,
@@ -141,15 +146,17 @@ export default function SalaryChanges() {
         secondaryDisabilityType: selectedUser.secondaryDisabilityType,
         disabilityDegree: selectedUser.disabilityDegree,
         address: selectedUser.address,
-        previousTier: selectedUser.voucherTier,
-        previousTierLabel: selectedUser.voucherTierLabel,
-        previousHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
+        previousTier: editingDocument?.previousTier ?? selectedUser.voucherTier,
+        previousTierLabel: (editingDocument ? editingDocument.previousTierLabel : selectedUser.voucherTierLabel) || "",
+        previousIncomeType: (editingDocument ? editingDocument.previousIncomeType : selectedUser.voucherIncomeType) || "",
+        previousHours: editingDocument?.previousHours ?? Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
         nextTier: draft.nextTier,
-        nextTierLabel: draft.nextTierLabel || undefined,
+        nextTierLabel: draft.nextTierLabel || "",
+        nextIncomeType: draft.nextIncomeType,
         nextHours: draft.nextHours,
         counselingNotes: draft.counselingNotes,
         changeReason: draft.changeReason,
-        previousSupportTypes: selectedUser.supportTypes || [],
+        previousSupportTypes: editingDocument?.previousSupportTypes ?? selectedUser.supportTypes ?? [],
         nextSupportTypes: draft.nextSupportTypes,
         nextSupportDetail: draft.nextSupportDetail || undefined,
         confirmationItems: draft.confirmations,
@@ -165,15 +172,18 @@ export default function SalaryChanges() {
         documentId = ref.id;
         setEditingDocumentId(ref.id);
       }
+      const previousHistory = editingDocumentId ? (selectedUser.voucherChangeHistory || []).find((item) => item.documentId === editingDocumentId) : undefined;
       const history: VoucherChangeHistoryEntry = {
-        id: "voucher-" + Date.now(),
+        id: previousHistory?.id || "voucher-" + Date.now(),
         documentId: documentId || undefined,
         changeDate: draft.effectiveDate,
-        previousTier: selectedUser.voucherTier,
-        previousTierLabel: selectedUser.voucherTierLabel,
-        previousHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
+        previousTier: editingDocument?.previousTier ?? selectedUser.voucherTier,
+        previousTierLabel: (editingDocument ? editingDocument.previousTierLabel : selectedUser.voucherTierLabel) || "",
+        previousIncomeType: (editingDocument ? editingDocument.previousIncomeType : selectedUser.voucherIncomeType) || "",
+        previousHours: editingDocument?.previousHours ?? Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
         nextTier: draft.nextTier,
-        nextTierLabel: draft.nextTierLabel || undefined,
+        nextTierLabel: draft.nextTierLabel || "",
+        nextIncomeType: draft.nextIncomeType,
         nextHours: draft.nextHours,
         previousSupportTypes: selectedUser.supportTypes || [],
         nextSupportTypes: draft.nextSupportTypes,
@@ -181,9 +191,10 @@ export default function SalaryChanges() {
       await updateUser(selectedUser.id, {
         voucherTier: draft.nextTier,
         voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "",
+        voucherIncomeType: draft.nextIncomeType,
         voucherHours: draft.nextHours,
         supportTypes: draft.nextSupportTypes,
-        voucherChangeHistory: editingDocumentId
+        voucherChangeHistory: previousHistory
           ? (selectedUser.voucherChangeHistory || []).map((item) => item.documentId === editingDocumentId ? history : item)
           : [...(selectedUser.voucherChangeHistory || []), history],
       });
@@ -196,8 +207,9 @@ export default function SalaryChanges() {
     }
   };
 
-  const currentTier = selectedUser ? formatVoucherTier(selectedUser) : "-";
-  const nextTier = draft.nextTier === 0 ? draft.nextTierLabel || "직접 입력 구간" : String(draft.nextTier) + "구간";
+  const currentTier = editingDocument ? formatVoucherTier({ voucherTier: editingDocument.previousTier, voucherTierLabel: editingDocument.previousTierLabel, voucherIncomeType: editingDocument.previousIncomeType }) : selectedUser ? formatVoucherTier(selectedUser) : "-";
+  const currentHours = editingDocument?.previousHours ?? selectedUser?.voucherHours ?? 0;
+  const nextTier = formatVoucherTier({ voucherTier: draft.nextTier, voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "", voucherIncomeType: draft.nextIncomeType }, "직접 입력 구간");
 
   return (
     <div className="space-y-5">
@@ -235,6 +247,7 @@ export default function SalaryChanges() {
         <>
           <div className="no-print grid gap-4 rounded-lg border bg-card p-4 md:grid-cols-2">
             <div><Label>변경 후 구간</Label><Select value={String(draft.nextTier)} onValueChange={(value) => setDraft((item) => ({ ...item, nextTier: Number(value), nextTierLabel: Number(value) === 0 ? item.nextTierLabel : "", nextHours: VOUCHER_HOURS[Number(value)] || item.nextHours }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.keys(VOUCHER_HOURS).map((value) => <SelectItem key={value} value={value}>{value}구간</SelectItem>)}<SelectItem value="0">직접 입력</SelectItem></SelectContent></Select></div>
+            <div><Label>변경 후 소득구간</Label><Select value={VOUCHER_INCOME_TYPES.find((item) => item === draft.nextIncomeType || item[0] === draft.nextIncomeType) || "none"} onValueChange={(value) => setDraft((item) => ({ ...item, nextIncomeType: value === "none" ? "" : value }))}><SelectTrigger aria-label="변경 후 소득구간"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>변경 후 시간</Label><Input type="number" min={0} value={draft.nextHours} onChange={(event) => setDraft((item) => ({ ...item, nextHours: Number(event.target.value) || 0 }))} /></div>
             {draft.nextTier === 0 && <div><Label>구간명</Label><Input value={draft.nextTierLabel} onChange={(event) => setDraft((item) => ({ ...item, nextTierLabel: event.target.value }))} /></div>}
             <div><Label>급여변경 적용일</Label><Input id="salary-effective-date" type="date" value={draft.effectiveDate} onChange={(event) => setDraft((item) => ({ ...item, effectiveDate: event.target.value }))} /></div>
@@ -257,7 +270,7 @@ export default function SalaryChanges() {
                 <tr><th className="w-20 border border-black p-2" rowSpan={3}>이용자<br/>기본정보</th><th className="border border-black p-2">성명</th><td className="border border-black p-2">{selectedUser.name}</td><th className="border border-black p-2">생년월일</th><td className="border border-black p-2">{selectedUser.birthDate || "-"}</td><th className="border border-black p-2">성별</th><td className="border border-black p-2">{selectedUser.gender}</td></tr>
                 <tr><th className="border border-black p-2">연락처</th><td className="border border-black p-2">{selectedUser.phone}</td><th className="border border-black p-2">장애유형</th><td className="border border-black p-2">{[selectedUser.disabilityType, selectedUser.secondaryDisabilityType].filter(Boolean).join(" / ")}</td><th className="border border-black p-2">장애정도</th><td className="border border-black p-2">{selectedUser.disabilityDegree || "-"}</td></tr>
                 <tr><th className="border border-black p-2">주소</th><td className="border border-black p-2" colSpan={5}>{selectedUser.address || "-"}</td></tr>
-                <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTier} / {selectedUser.voucherHours || 0}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간</td></tr>
+                <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTier} / {currentHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간</td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="border border-black p-2" colSpan={6}>{(selectedUser.supportTypes || []).join(", ") || "-"}</td></tr>

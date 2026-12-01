@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { ServiceUser, Worker } from "@/types";
+import { parseVoucherIncomeType } from "@/lib/userVoucher";
 import { auth, db, collection, doc, writeBatch, Timestamp } from "@/lib/firebase";
 import { USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
 
@@ -38,6 +39,7 @@ export type FieldKey =
   | "disabilityType"
   | "voucherTier"
   | "voucherTierLabel"
+  | "voucherIncomeType"
   | "voucherHours"
   | "additionalHours"
   | "requiredDays"
@@ -79,8 +81,9 @@ export type FieldKey =
 
 const HEADER_RULES: { field: FieldKey; patterns: RegExp[] }[] = [
   { field: "receiptDate", patterns: [/접수일/, /최초접수/, /^receiptDate$/i] },
-  { field: "name", patterns: [/이름/, /성명/, /^name$/i, /이용자/, /지원사명/, /성명\(한글\)/] },
-  { field: "gender", patterns: [/성별/, /구분/, /^sex$/i, /^gender$/i, /txtUSex/i, /txtHSex/i] },
+  { field: "name", patterns: [/이름/, /성명/, /^name$/i, /^(?!.*(?:소득|바우처)).*이용자/, /지원사명/, /성명\(한글\)/] },
+  { field: "voucherIncomeType", patterns: [/소득\s*(구간|구분|유형|등급)/, /^voucherIncomeType$/i] },
+  { field: "gender", patterns: [/성별/, /^(?!.*소득).*구분/, /^sex$/i, /^gender$/i, /txtUSex/i, /txtHSex/i] },
   { field: "phone", patterns: [/연락처/, /전화/, /휴대폰/, /^hp$/i, /^phone$/i, /txtUPhone/i, /txtHPhone/i, /핸드폰/, /휴대전화/] },
   { field: "residentNumber", patterns: [/주민등록번호/, /주민번호/, /^residentNumber$/i, /^rrn$/i] },
   { field: "paymentId", patterns: [/결제\s*id/i, /결제아이디/, /결제번호/, /^paymentId$/i, /^paymentID$/i] },
@@ -89,8 +92,8 @@ const HEADER_RULES: { field: FieldKey; patterns: RegExp[] }[] = [
   { field: "phoneOwnerName", patterns: [/연락처.*소유자/, /연락처주체/, /연락처.*이름/] },
   { field: "age", patterns: [/나이/, /연령/, /^age$/i, /출생/] },
   { field: "disabilityType", patterns: [/장애/, /장애유형/] },
-  { field: "voucherTierLabel", patterns: [/바우처.*구간명/, /직접입력구간/, /^구간명$/] },
-  { field: "voucherTier", patterns: [/바우처.*구간/, /^구간$/] },
+  { field: "voucherTierLabel", patterns: [/^(?!.*소득).*바우처.*구간명/, /직접입력구간/, /^구간명$/] },
+  { field: "voucherTier", patterns: [/^(?!.*소득).*바우처.*구간/, /^구간$/] },
   { field: "voucherHours", patterns: [/바우처.*시간/, /월바우처시간/, /기본시간/] },
   { field: "additionalHours", patterns: [/추가시간/, /추가.*시간/] },
   { field: "requiredDays", patterns: [/필요요일/, /서비스요일/, /이용요일/] },
@@ -419,7 +422,11 @@ export function rowToServiceUser(
   const gender = getCell(row, headerMap, "gender") || "남성";
   const terminationReason = getCell(row, headerMap, "terminationReason");
   const voucherTierLabel = getCell(row, headerMap, "voucherTierLabel");
-  const parsedVoucherTier = Number(getCell(row, headerMap, "voucherTier"));
+  const tierRaw = getCell(row, headerMap, "voucherTier");
+  const tierMatch = tierRaw.match(/^(\d{1,2})\s*(?:구간)?(?:\s*([가나다라마바])형?)?$/);
+  const parsedVoucherTier = tierMatch ? Number(tierMatch[1]) : Number(tierRaw);
+  const incomeRaw = getCell(row, headerMap, "voucherIncomeType") || tierMatch?.[2] || "";
+  const voucherIncomeType = parseVoucherIncomeType(incomeRaw);
   const environmentTags = splitList(getCell(row, headerMap, "environmentTags"));
   if (parseYesNo(getCell(row, headerMap, "smoking")) && !environmentTags.includes("흡연")) {
     environmentTags.push("흡연");
@@ -438,6 +445,7 @@ export function rowToServiceUser(
     disabilityType: getCell(row, headerMap, "disabilityType"),
     voucherTier: voucherTierLabel ? (Number.isFinite(parsedVoucherTier) ? parsedVoucherTier : 0) : parsedVoucherTier || 1,
     voucherTierLabel,
+    voucherIncomeType,
     voucherHours: Number(getCell(row, headerMap, "voucherHours")) || undefined,
     additionalHours: Number(getCell(row, headerMap, "additionalHours")) || 0,
     requiredDays: getCell(row, headerMap, "requiredDays"),

@@ -278,6 +278,7 @@ export default function Handovers() {
         userAddress: selectedUser.address,
         voucherTier: selectedUser.voucherTier,
         voucherTierLabel: selectedUser.voucherTierLabel || "",
+        voucherIncomeType: selectedUser.voucherIncomeType || "",
         disabilityType: selectedUser.disabilityType,
         reason: reason.trim(),
         handoverPersonName: handoverPersonName.trim(),
@@ -653,7 +654,7 @@ export default function Handovers() {
               <tbody>
                 <tr>
                   <th>바우처 구간</th>
-                  <td>{formatVoucherTier({ voucherTier: printDoc.voucherTier, voucherTierLabel: printDoc.voucherTierLabel })}</td>
+                  <td>{formatVoucherTier({ voucherTier: printDoc.voucherTier, voucherTierLabel: printDoc.voucherTierLabel, voucherIncomeType: printDoc.voucherIncomeType })}</td>
                   <th>시간</th>
                   <td>{getHandoverVoucherHours(printDoc)}</td>
                 </tr>

@@ -116,12 +116,11 @@ export function PartialUpdateDialog<T extends ExistingItem>({
     const normalizedName = String(name || "").trim();
     const normalizedPhone = normalizePhone(phone);
     const last4 = phoneLast4(phone);
-    return existing.find((item) => {
-      if (String(item.name || "").trim() !== normalizedName) return false;
-      const itemPhone = normalizePhone(item.phone);
-      if (normalizedPhone && itemPhone === normalizedPhone) return true;
-      return !!last4 && itemPhone.endsWith(last4);
-    });
+    const sameName = existing.filter((item) => String(item.name || "").trim() === normalizedName);
+    const exact = normalizedPhone ? sameName.filter((item) => normalizePhone(item.phone) === normalizedPhone) : [];
+    if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+    const suffix = last4 ? sameName.filter((item) => normalizePhone(item.phone).endsWith(last4)) : [];
+    return suffix.length === 1 ? suffix[0] : undefined;
   };
 
   const buildPreview = useCallback((sheet: ParsedSheet) => {
@@ -140,16 +139,21 @@ export function PartialUpdateDialog<T extends ExistingItem>({
         const target = findTarget(name, phone);
         const updates: Partial<T> = {};
         const updateLabels: string[] = [];
+        const parseErrors: string[] = [];
 
         fields.forEach((field) => {
           const idx = findHeaderIndex(sheet.headers, [field.label, field.key, ...field.aliases]);
           if (idx < 0) return;
           const raw = String(row[idx] ?? "").trim();
           if (raw === "" && !field.allowBlank) return;
-          const parsed = field.parse ? field.parse(raw) : raw;
-          (updates as Record<string, unknown>)[field.key] = parsed;
-          const previewValue = Array.isArray(parsed) ? parsed.join(", ") : String(parsed ?? "");
-          updateLabels.push(`${field.label}: ${previewValue || "(비움)"}`);
+          try {
+            const parsed = field.parse ? field.parse(raw) : raw;
+            (updates as Record<string, unknown>)[field.key] = parsed;
+            const previewValue = Array.isArray(parsed) ? parsed.join(", ") : String(parsed ?? "");
+            updateLabels.push(`${field.label}: ${previewValue || "(비움)"}`);
+          } catch (error) {
+            parseErrors.push(`${field.label}: ${error instanceof Error ? error.message : "입력값을 확인해주세요."}`);
+          }
         });
 
         return {
@@ -159,7 +163,7 @@ export function PartialUpdateDialog<T extends ExistingItem>({
           target,
           updates,
           updateLabels,
-          error: !name ? "이름 없음" : !target ? "대상 미확인" : updateLabels.length === 0 ? "업데이트 컬럼 없음" : undefined,
+          error: !name ? "이름 없음" : !target ? "대상 미확인" : parseErrors.length ? parseErrors.join(" / ") : updateLabels.length === 0 ? "업데이트 컬럼 없음" : undefined,
         };
       });
 

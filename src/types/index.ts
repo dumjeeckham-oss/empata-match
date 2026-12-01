@@ -90,6 +90,8 @@ export interface ServiceUser {
   voucherTier: number;
   /** 직접 입력한 바우처 구간명 */
   voucherTierLabel?: string;
+  /** 소득수준 구분: 가형~바형 */
+  voucherIncomeType?: string;
   voucherHours?: number;
   /** 시도 추가시간 + 시군구 추가시간 합계 */
   additionalHours?: number;
@@ -284,6 +286,7 @@ export interface HandoverDocument {
   userAddress: string;
   voucherTier: number;
   voucherTierLabel?: string;
+  voucherIncomeType?: string;
   disabilityType: string;
   reason: string;
   handoverPersonName: string;
@@ -365,9 +368,11 @@ export interface VoucherChangeHistoryEntry {
   changeDate: string;
   previousTier: number;
   previousTierLabel?: string;
+  previousIncomeType?: string;
   previousHours: number;
   nextTier: number;
   nextTierLabel?: string;
+  nextIncomeType?: string;
   nextHours: number;
   previousSupportTypes: string[];
   nextSupportTypes: string[];
@@ -386,9 +391,11 @@ export interface SalaryChangeDocument {
   address: string;
   previousTier: number;
   previousTierLabel?: string;
+  previousIncomeType?: string;
   previousHours: number;
   nextTier: number;
   nextTierLabel?: string;
+  nextIncomeType?: string;
   nextHours: number;
   counselingNotes: string;
   changeReason: string;

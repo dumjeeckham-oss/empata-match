@@ -16,7 +16,7 @@ function assertDate(date: string, today: string) {
   if (!dateIsValid(date) || date > today) throw new Error("인계일과 서비스 시작일은 오늘 이전 또는 오늘이어야 합니다.");
 }
 function baseDocument(user: UserWithId, reason: string, tasks: string, notes: string) {
-  return { userId: user.id, userName: user.name || "", userPhone: user.phone || "", userAddress: user.address || "", voucherTier: user.voucherTier || 1, voucherTierLabel: user.voucherTierLabel || "", disabilityType: user.disabilityType || "", reason: reason.trim(), handoverTasks: tasks.trim(), notes: notes.trim() };
+  return { userId: user.id, userName: user.name || "", userPhone: user.phone || "", userAddress: user.address || "", voucherTier: user.voucherTier || 1, voucherTierLabel: user.voucherTierLabel || "", voucherIncomeType: user.voucherIncomeType || "", disabilityType: user.disabilityType || "", reason: reason.trim(), handoverTasks: tasks.trim(), notes: notes.trim() };
 }
 
 export function validateSuccessorOtherSchedules(workerId: string, schedule: WeeklySchedule[], otherUsers: UserWithId[]) {

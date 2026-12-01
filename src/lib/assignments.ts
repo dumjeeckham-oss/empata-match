@@ -162,6 +162,7 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
     phoneOwnerRelation: String(raw.phoneOwnerRelation ?? raw["연락처관계"] ?? raw["관계"] ?? ""),
     phoneOwnerName: String(raw.phoneOwnerName ?? raw["연락처소유자"] ?? raw["연락처주체"] ?? ""),
     residentNumber: String(raw.residentNumber ?? raw["주민등록번호"] ?? raw["주민번호"] ?? ""),
+    voucherIncomeType: String(raw.voucherIncomeType ?? raw["소득구간"] ?? raw["소득유형"] ?? ""),
     voucherHours: Number(raw.voucherHours ?? raw["바우처시간"] ?? raw["월바우처시간"] ?? 0) || undefined,
     provinceAdditionalHours: Number(raw.provinceAdditionalHours ?? raw["시도추가시간"] ?? raw["시도 추가시간"] ?? 0) || 0,
     cityAdditionalHours: Number(raw.cityAdditionalHours ?? raw["시군구추가시간"] ?? raw["시군구 추가시간"] ?? 0) || 0,

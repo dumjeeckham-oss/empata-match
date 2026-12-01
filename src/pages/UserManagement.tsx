@@ -65,7 +65,7 @@ import { chronologicalPeriods } from "@/lib/historicalPeriods";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { getComparableDateValue, getFormattedDuration } from "@/lib/utils";
 import { isWithinRecentMonths } from "@/lib/dashboardStats";
-import { formatVoucherTier } from "@/lib/userVoucher";
+import { formatVoucherTier, parseVoucherIncomeType, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 import { buildServiceProviderHistorySegments, getFirstServiceStartDate, isRecontractedUser } from "@/lib/serviceHistory";
 import { formatRequiredVoucherGap } from "@/lib/serviceHours";
 import { findAssignmentScheduleConflict, formatUserServiceScheduleOverview, getMissingAssignmentScheduleIds, hasServiceSchedule, updateAssignmentSchedule } from "@/lib/serviceSchedule";
@@ -104,7 +104,7 @@ function effectiveUserStatus(user: ServiceUser): string {
 const emptyUser: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
   weeklySchedule: [],
 
-  name: "", age: 0, gender: "남성", phone: "", residentNumber: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
+  name: "", age: 0, gender: "남성", phone: "", residentNumber: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherIncomeType: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
   requiredDays: "", requiredHours: "", supportTypes: [], environmentTags: [],
   familyMembers: "", address: "", preferredWorkerTraits: "", notes: "",
   contractStatus: "대기", serviceStartDate: "", resignationDate: "", guardianName: "", guardianRelation: "", guardianPhone: "",
@@ -204,6 +204,7 @@ const USER_PARTIAL_UPDATE_FIELDS = [
   { key: "age", label: "나이", aliases: ["연령", "만나이"], parse: partialParsers.number },
   { key: "disabilityType", label: "장애유형", aliases: ["장애", "장애명"] },
   { key: "voucherTier", label: "바우처구간", aliases: ["활동지원구간", "구간"], parse: partialParsers.number },
+  { key: "voucherIncomeType", label: "소득구간", aliases: ["소득유형", "소득구분", "소득등급"], parse: parseVoucherIncomeType },
   { key: "voucherTierLabel", label: "바우처구간명", aliases: ["직접입력구간", "구간명", "바우처구간명"] },
   { key: "voucherHours", label: "바우처시간", aliases: ["월바우처시간", "기본시간", "월지원시간"], parse: partialParsers.number },
   { key: "additionalHours", label: "추가시간", aliases: ["추가 시간", "부가시간"], parse: partialParsers.number },
@@ -242,6 +243,8 @@ const USER_PREVIEW_COLUMNS: { key: FieldKey; label: string }[] = [
   { key: "phone", label: "연락처" },
   { key: "age", label: "나이" },
   { key: "disabilityType", label: "장애유형" },
+  { key: "voucherTier", label: "바우처구간" },
+  { key: "voucherIncomeType", label: "소득구간" },
   { key: "address", label: "주소" },
   { key: "assignedHelperName", label: "담당지원사" },
   { key: "assignedHelperPhone", label: "담당지원사연락처" },
@@ -1168,6 +1171,9 @@ const UserManagement = () => {
       return rowsToEntities(sheet, (row, headerMap) => {
         const entity = rowToServiceUser(row, headerMap, workers);
         if (!entity.name && !entity.phone) return null;
+        if (entity.voucherIncomeType && users.some((user) => makeUniqueKey(user.name, user.phone, getIdentityFallbackContext(user as any)) === makeUniqueKey(entity.name, entity.phone, getIdentityFallbackContext(entity as any)))) {
+          throw new Error("기존 이용자의 소득구간은 다른 정보가 덮어쓰이지 않도록 ‘일괄 정보 업데이트 (Excel/CSV)’에서 입력해주세요.");
+        }
         return entity;
       });
     } catch (e: any) {
@@ -1190,6 +1196,8 @@ const UserManagement = () => {
       phone: item.phone,
       age: item.age,
       disabilityType: item.disabilityType,
+      voucherTier: item.voucherTier,
+      voucherIncomeType: item.voucherIncomeType || "",
       address: item.address,
       assignedHelperName: item.assignedHelperNames?.join(", "),
       assignedHelperPhone: item.assignedHelperPhones?.join(", "),
@@ -1782,7 +1790,7 @@ const UserManagement = () => {
     const filtered = getFilteredUsers();
     const data = filtered.map((u) => ({
       이름: u.name, 주민등록번호: u.residentNumber || "", 나이: u.age, 성별: u.gender, 연락처: u.phone, 연락처본인: u.isOwnPhone !== false ? "예" : "아니오", 연락처관계: u.phoneOwnerRelation || "", 연락처소유자: u.phoneOwnerName || "",
-      장애유형: u.disabilityType, 바우처구간: u.voucherTier, 바우처구간명: u.voucherTierLabel || "",
+      장애유형: u.disabilityType, 바우처구간: u.voucherTier, 소득구간: u.voucherIncomeType || "", 바우처구간명: u.voucherTierLabel || "",
       "월바우처시간": getVoucherBaseHours(u),
       "시도추가시간": getProvinceAdditionalHours(u),
       "시군구추가시간": getCityAdditionalHours(u),
@@ -1804,7 +1812,7 @@ const UserManagement = () => {
 
   const downloadTemplate = () => {
     const template = [{
-      이름: "", 주민등록번호: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 바우처구간명: "",
+      이름: "", 주민등록번호: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 소득구간: "", 바우처구간명: "",
       필요요일: "월,화,수", 필요시간: "09:00-12:00", 지원유형: "사회지원", 환경태그: "", 흡연: "아니오",
       가족구성원: "", 주소: "", 선호도: "", 담당활동지원사: "홍길동, 김철수", 담당지원사연락처: "",
       계약상태: "서비스중", 중단사유: "", 계약해지날짜: "", 최초서비스제공일: "2025-01-01",
@@ -2042,6 +2050,12 @@ const UserManagement = () => {
                         {Object.keys(VOUCHER_HOURS).map(v => <SelectItem key={v} value={v}>{v}구간 ({VOUCHER_HOURS[Number(v)]}시간)</SelectItem>)}
                         <SelectItem value="0">기타 (시간 직접 입력)</SelectItem>
                       </SelectContent>
+                    </Select>
+                  </div>
+                  <div><Label>소득구간</Label>
+                    <Select value={VOUCHER_INCOME_TYPES.find((item) => item === form.voucherIncomeType || item[0] === form.voucherIncomeType) || "none"} onValueChange={(value) => setForm((f) => ({ ...f, voucherIncomeType: value === "none" ? "" : value }))}>
+                      <SelectTrigger aria-label="소득구간"><SelectValue placeholder="선택" /></SelectTrigger>
+                      <SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
