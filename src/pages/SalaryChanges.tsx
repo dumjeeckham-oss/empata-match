@@ -20,6 +20,7 @@ import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
+const CHANGE_SUPPORT_TYPES = SUPPORT_TYPES.filter((type) => type !== "목욕");
 
 function pasteWithoutQuotes<T extends HTMLInputElement | HTMLTextAreaElement>(event: ClipboardEvent<T>, updateValue: (value: string) => void) {
   event.preventDefault();
@@ -137,7 +138,7 @@ export default function SalaryChanges() {
       nextTierLabel: selectedUser.voucherTierLabel || "",
       nextIncomeType: selectedUser.voucherIncomeType || "",
       nextHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
-      nextSupportTypes: [...(selectedUser.supportTypes || [])],
+      nextSupportTypes: (selectedUser.supportTypes || []).filter((type) => type !== "목욕"),
       currentSupportDetail: (selectedUser.supportTypes || []).join("\n"),
       staffId: "",
       effectiveDate: today,
@@ -158,7 +159,7 @@ export default function SalaryChanges() {
       counselingNotes: documentItem.counselingNotes,
       changeReason: documentItem.changeReason,
       currentSupportDetail: documentItem.previousSupportDetail ?? (documentItem.previousSupportTypes || []).join("\n"),
-      nextSupportTypes: [...documentItem.nextSupportTypes],
+      nextSupportTypes: (documentItem.nextSupportTypes || []).filter((type) => type !== "목욕"),
       nextSupportDetail: documentItem.nextSupportDetail || "",
       confirmations: [...documentItem.confirmationItems],
       effectiveDate: documentItem.effectiveDate,
@@ -207,6 +208,7 @@ export default function SalaryChanges() {
     }
     setSaving(true);
     try {
+      const nextSupportTypes = draft.nextSupportTypes.filter((type) => type !== "목욕");
       const payload: SalaryChangeDocument = {
         userId: selectedUser.id,
         userName: selectedUser.name,
@@ -229,7 +231,7 @@ export default function SalaryChanges() {
         changeReason: draft.changeReason,
         previousSupportTypes: editingDocument?.previousSupportTypes ?? selectedUser.supportTypes ?? [],
         previousSupportDetail: draft.currentSupportDetail,
-        nextSupportTypes: draft.nextSupportTypes,
+        nextSupportTypes,
         nextSupportDetail: draft.nextSupportDetail || undefined,
         confirmationItems: draft.confirmations,
         effectiveDate: draft.effectiveDate,
@@ -259,14 +261,14 @@ export default function SalaryChanges() {
         nextIncomeType: draft.nextIncomeType,
         nextHours: draft.nextHours,
         previousSupportTypes: selectedUser.supportTypes || [],
-        nextSupportTypes: draft.nextSupportTypes,
+        nextSupportTypes,
       };
       await updateUser(selectedUser.id, {
         voucherTier: draft.nextTier,
         voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "",
         voucherIncomeType: draft.nextIncomeType,
         voucherHours: draft.nextHours,
-        supportTypes: draft.nextSupportTypes,
+        supportTypes: nextSupportTypes,
         voucherChangeHistory: previousHistory
           ? (selectedUser.voucherChangeHistory || []).map((item) => item.documentId === editingDocumentId ? history : item)
           : [...(selectedUser.voucherChangeHistory || []), history],
@@ -315,7 +317,7 @@ export default function SalaryChanges() {
             <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, counselingNotes: value })))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
             <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, changeReason: value })))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
             <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, currentSupportDetail: value })))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
-            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Label className="mt-2 block">급여제공 변경내역</Label><Textarea aria-label="급여제공 변경내역" placeholder="변경 내용을 입력하거나 붙여넣으세요." value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, nextSupportDetail: value })))} /></div>
+            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{CHANGE_SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Label className="mt-2 block">급여제공 변경내역</Label><Textarea aria-label="급여제공 변경내역" placeholder="변경 내용을 입력하거나 붙여넣으세요." value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, nextSupportDetail: value })))} /></div>
             <div><Label>담당자(현재 전담인력)</Label><Select value={draft.staffId || "none"} onValueChange={(id) => setDraft((item) => ({ ...item, staffId: id === "none" ? "" : id }))} disabled={staffLoading || Boolean(staffError)}><SelectTrigger aria-label="담당자(현재 전담인력)"><SelectValue placeholder={staffLoading ? "명단 불러오는 중" : "전담인력 선택"} /></SelectTrigger><SelectContent><SelectItem value="none">선택해 주세요</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.role} {person.name}</SelectItem>)}</SelectContent></Select>{staffLoading && <p className="mt-1 text-xs text-muted-foreground">현재 전담인력 명단을 불러오고 있습니다.</p>}{staffError && <p className="mt-1 text-xs text-destructive">전담인력 명단을 불러오지 못했습니다. 다시 접속한 뒤 확인해 주세요.</p>}</div>
             <div><Label>작성일자</Label><Input type="date" value={draft.writtenDate} onChange={(event) => setDraft((item) => ({ ...item, writtenDate: event.target.value }))} /></div>
             <div className="md:col-span-2 flex flex-wrap gap-3">{CONFIRMATIONS.map((item) => <label key={item} className="flex items-center gap-2"><Checkbox checked={draft.confirmations.includes(item)} onCheckedChange={() => toggleConfirmation(item)} />{item}</label>)}</div>
