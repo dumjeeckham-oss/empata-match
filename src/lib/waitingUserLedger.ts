@@ -15,6 +15,7 @@ import {
 } from "docx";
 import type { MatchingHistoryRecord, ServiceUser, WeeklySchedule } from "@/types";
 import { formatVoucherTier } from "@/lib/userVoucher";
+import { calculateTotalVoucherHours } from "@/lib/serviceHours";
 
 const MINIMUM_CONSULTATION_ROWS = 5;
 const DAY_ORDER = ["월", "화", "수", "목", "금", "토", "일"];
@@ -24,9 +25,7 @@ function text(value: unknown): string {
 }
 
 function voucherTotal(user: ServiceUser): number {
-  const base = Number(user.voucherHours) || 0;
-  const splitExtra = (Number(user.provinceAdditionalHours) || 0) + (Number(user.cityAdditionalHours) || 0);
-  return base + (splitExtra > 0 ? splitExtra : Number(user.additionalHours) || 0);
+  return calculateTotalVoucherHours(user);
 }
 
 function supportChecklist(user: ServiceUser): string {

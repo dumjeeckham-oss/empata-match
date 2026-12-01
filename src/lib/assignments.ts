@@ -1,4 +1,4 @@
-import type { ServiceUser, Worker } from "@/types";
+import { VOUCHER_HOURS, type ServiceUser, type Worker } from "@/types";
 import { resolveWorkerContractStatus } from "@/lib/statusLifecycle";
 
 function normalizePhone(phone: unknown): string {
@@ -123,6 +123,18 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
       : [];
 
   const terminationReason = String(raw.terminationReason ?? raw.txtUMemostop ?? raw["중단사유"] ?? raw["종결사유"] ?? "");
+  const rawVoucherTier = raw.voucherTier ?? raw["바우처구간"] ?? raw["활동지원구간"] ?? raw["구간"];
+  const voucherTierText = String(rawVoucherTier ?? "").trim();
+  const tierMatch = voucherTierText.match(/\d{1,2}/);
+  const parsedVoucherTier = tierMatch ? Number(tierMatch[0]) : voucherTierText ? Number(voucherTierText) : Number.NaN;
+  const voucherTier = Number.isInteger(parsedVoucherTier) && parsedVoucherTier >= 0 && parsedVoucherTier <= 15
+    ? parsedVoucherTier
+    : undefined;
+  const rawVoucherHours = raw.voucherHours ?? raw["바우처시간"] ?? raw["월바우처시간"];
+  const parsedVoucherHours = Number(String(rawVoucherHours ?? "").replace(/[^0-9.]/g, ""));
+  const voucherHours = Number.isFinite(parsedVoucherHours) && parsedVoucherHours > 0
+    ? parsedVoucherHours
+    : voucherTier !== undefined ? VOUCHER_HOURS[voucherTier] || undefined : undefined;
   const serviceStartDate = toYmd(
     raw.serviceStartDate ??
       raw.firstServiceDate ??
@@ -163,7 +175,8 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
     phoneOwnerName: String(raw.phoneOwnerName ?? raw["연락처소유자"] ?? raw["연락처주체"] ?? ""),
     residentNumber: String(raw.residentNumber ?? raw["주민등록번호"] ?? raw["주민번호"] ?? ""),
     voucherIncomeType: String(raw.voucherIncomeType ?? raw["소득구간"] ?? raw["소득유형"] ?? ""),
-    voucherHours: Number(raw.voucherHours ?? raw["바우처시간"] ?? raw["월바우처시간"] ?? 0) || undefined,
+    ...(voucherTier !== undefined ? { voucherTier } : {}),
+    voucherHours,
     provinceAdditionalHours: Number(raw.provinceAdditionalHours ?? raw["시도추가시간"] ?? raw["시도 추가시간"] ?? 0) || 0,
     cityAdditionalHours: Number(raw.cityAdditionalHours ?? raw["시군구추가시간"] ?? raw["시군구 추가시간"] ?? 0) || 0,
     additionalHours:
