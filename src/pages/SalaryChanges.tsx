@@ -80,6 +80,8 @@ export default function SalaryChanges() {
   const [started, setStarted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
+  const [documentSearch, setDocumentSearch] = useState("");
+  const [pendingPrint, setPendingPrint] = useState<{ id: string; request: number } | null>(null);
 
   useEffect(() => {
     const fitForPrint = () => {
@@ -103,11 +105,25 @@ export default function SalaryChanges() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!pendingPrint || !started || editingDocumentId !== pendingPrint.id) return;
+    const timer = window.setTimeout(() => {
+      window.print();
+      setPendingPrint(null);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [pendingPrint, started, editingDocumentId]);
+
   if (loading || documentsLoading) return <div className="flex min-h-[280px] items-center justify-center text-muted-foreground">이용자 정보를 불러오는 중입니다...</div>;
   if (error) return <div className="rounded-lg border border-destructive/30 p-4 text-destructive">{error}</div>;
 
   const selectedUser = users.find((user) => user.id === selectedUserId);
   const editingDocument = documents.find((item) => item.id === editingDocumentId);
+  const query = documentSearch.trim().toLocaleLowerCase();
+  const filteredDocuments = [...documents]
+    .filter((item) => !query || [item.userName, item.userPhone, item.effectiveDate, item.staffName, item.nextTier, item.nextTierLabel, item.nextIncomeType]
+      .some((value) => String(value ?? "").toLocaleLowerCase().includes(query)))
+    .sort((a, b) => String(b.effectiveDate || "").localeCompare(String(a.effectiveDate || "")));
 
   const startChange = () => {
     if (!selectedUser) {
@@ -286,18 +302,6 @@ export default function SalaryChanges() {
         </div>
       </div>
 
-      {documents.length > 0 && (
-        <div className="no-print rounded-lg border bg-card p-4">
-          <h2 className="mb-3 font-semibold">저장된 급여변경 사유서</h2>
-          <div className="flex flex-wrap gap-2">
-            {[...documents].sort((a, b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate))).slice(0, 20).map((item) => (
-              <Button key={item.id} variant={editingDocumentId === item.id ? "default" : "outline"} size="sm" onClick={() => openDocument(item)}>
-                {item.effectiveDate} · {item.userName}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
       {!started || !selectedUser ? (
         <div className="no-print rounded-lg border border-dashed p-12 text-center text-muted-foreground">이용자를 선택한 뒤 바우처 변경 이력 추가를 눌러 주세요.</div>
       ) : (
@@ -343,6 +347,34 @@ export default function SalaryChanges() {
           </article>
         </>
       )}
+
+      <section className="no-print rounded-lg border bg-card p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">작성 완료된 급여변경사유서 ({filteredDocuments.length}건)</h2>
+            <p className="mt-1 text-xs text-muted-foreground">이용자나 연락처, 적용일, 담당자, 변경 구간으로 검색할 수 있습니다.</p>
+          </div>
+          <Input aria-label="완료된 급여변경사유서 검색" className="w-full sm:max-w-xs" placeholder="이용자 이름·적용일 검색" value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} />
+        </div>
+        {filteredDocuments.length === 0 ? (
+          <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">{documents.length ? "검색 결과가 없습니다." : "작성 완료된 급여변경사유서가 없습니다."}</p>
+        ) : (
+          <div className="max-h-[60vh] min-h-32 overflow-y-auto divide-y rounded-md border" tabIndex={0} role="region" aria-label="작성 완료된 급여변경사유서 목록">
+            {filteredDocuments.map((item) => (
+              <div key={item.id} className={`flex flex-col gap-2 border-l-4 p-3 text-sm md:flex-row md:items-center md:justify-between ${editingDocumentId === item.id ? "border-primary bg-primary/5" : "border-muted-foreground/30"}`}>
+                <div>
+                  <div className="font-medium">{item.userName || "이용자 이름 없음"} · {item.effectiveDate || "적용일 미등록"}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{formatVoucherTier({ voucherTier: item.nextTier, voucherTierLabel: item.nextTierLabel, voucherIncomeType: item.nextIncomeType })} / {item.nextHours || 0}시간 · 담당자 {item.staffName || "미등록"}</div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => openDocument(item)}>불러오기</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { openDocument(item); setPendingPrint({ id: item.id, request: Date.now() }); }}>인쇄</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
