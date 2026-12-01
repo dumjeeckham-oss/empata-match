@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
-import { SALARY_CHANGES_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
+import { HANDOVER_STAFF_COLLECTION, SALARY_CHANGES_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
 import type { SalaryChangeDocument, ServiceUser, VoucherChangeHistoryEntry } from "@/types";
 import { SUPPORT_TYPES, VOUCHER_HOURS } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { SpellCheckButton } from "@/components/SpellCheckButton";
 import { toast } from "@/hooks/use-toast";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
+import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
@@ -26,11 +27,13 @@ type Draft = {
   nextHours: number;
   counselingNotes: string;
   changeReason: string;
+  currentSupportDetail: string;
   nextSupportTypes: string[];
   nextSupportDetail: string;
   confirmations: string[];
   effectiveDate: string;
   staffName: string;
+  staffId: string;
   writtenDate: string;
 };
 
@@ -41,11 +44,13 @@ const emptyDraft: Draft = {
   nextHours: VOUCHER_HOURS[1],
   counselingNotes: "",
   changeReason: "",
+  currentSupportDetail: "",
   nextSupportTypes: [],
   nextSupportDetail: "",
   confirmations: [],
   effectiveDate: today,
   staffName: "",
+  staffId: "",
   writtenDate: today,
 };
 
@@ -53,13 +58,34 @@ export default function SalaryChanges() {
   const [searchParams] = useSearchParams();
   const { data: usersRaw, update: updateUser, loading, error } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: documentsRaw, add: addDocument, update: updateDocument, loading: documentsLoading } = useCollection<SalaryChangeDocument>(SALARY_CHANGES_COLLECTION);
+  const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
   const users = usersRaw || [];
   const documents = documentsRaw || [];
+  const staff = mergeHandoverStaff(staffRaw || []).filter((person) => person.active);
+  const printRef = useRef<HTMLElement>(null);
   const [selectedUserId, setSelectedUserId] = useState(searchParams.get("userId") || "");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [started, setStarted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fitForPrint = () => {
+      const element = printRef.current;
+      if (!element) return;
+      const availableHeightPx = 281 * 96 / 25.4;
+      const contentHeightPx = element.scrollHeight;
+      const scale = Math.min(1, (availableHeightPx * 0.9) / Math.max(contentHeightPx, 1));
+      element.style.setProperty("--salary-print-scale", String(scale));
+    };
+    const resetAfterPrint = () => printRef.current?.style.removeProperty("--salary-print-scale");
+    window.addEventListener("beforeprint", fitForPrint);
+    window.addEventListener("afterprint", resetAfterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", fitForPrint);
+      window.removeEventListener("afterprint", resetAfterPrint);
+    };
+  }, []);
 
   if (loading || documentsLoading) return <div className="flex min-h-[280px] items-center justify-center text-muted-foreground">이용자 정보를 불러오는 중입니다...</div>;
   if (error) return <div className="rounded-lg border border-destructive/30 p-4 text-destructive">{error}</div>;
@@ -80,6 +106,8 @@ export default function SalaryChanges() {
       nextIncomeType: selectedUser.voucherIncomeType || "",
       nextHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
       nextSupportTypes: [...(selectedUser.supportTypes || [])],
+      currentSupportDetail: (selectedUser.supportTypes || []).join("\n"),
+      staffId: "",
       effectiveDate: today,
       writtenDate: today,
     });
@@ -97,11 +125,13 @@ export default function SalaryChanges() {
       nextHours: documentItem.nextHours,
       counselingNotes: documentItem.counselingNotes,
       changeReason: documentItem.changeReason,
+      currentSupportDetail: documentItem.previousSupportDetail ?? (documentItem.previousSupportTypes || []).join("\n"),
       nextSupportTypes: [...documentItem.nextSupportTypes],
       nextSupportDetail: documentItem.nextSupportDetail || "",
       confirmations: [...documentItem.confirmationItems],
       effectiveDate: documentItem.effectiveDate,
       staffName: documentItem.staffName,
+      staffId: documentItem.staffId || staff.find((person) => person.name === documentItem.staffName)?.id || "",
       writtenDate: documentItem.writtenDate,
     });
     setEditingDocumentId(documentItem.id);
@@ -134,6 +164,15 @@ export default function SalaryChanges() {
       toast({ title: "저장할 수 없습니다.", description: !draft.effectiveDate ? "급여변경 적용일을 입력해 주세요." : "급여변경 사유를 입력해 주세요.", variant: "destructive" });
       return;
     }
+    if (staffLoading || staffError) {
+      toast({ title: "담당자 명단을 확인할 수 없습니다.", description: "전담인력 정보를 다시 불러온 뒤 저장해 주세요.", variant: "destructive" });
+      return;
+    }
+    const selectedStaff = staff.find((person) => person.id === draft.staffId);
+    if (!selectedStaff && !editingDocument?.staffName) {
+      toast({ title: "담당자를 선택해 주세요.", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const payload: SalaryChangeDocument = {
@@ -157,11 +196,13 @@ export default function SalaryChanges() {
         counselingNotes: draft.counselingNotes,
         changeReason: draft.changeReason,
         previousSupportTypes: editingDocument?.previousSupportTypes ?? selectedUser.supportTypes ?? [],
+        previousSupportDetail: draft.currentSupportDetail,
         nextSupportTypes: draft.nextSupportTypes,
         nextSupportDetail: draft.nextSupportDetail || undefined,
         confirmationItems: draft.confirmations,
         effectiveDate: draft.effectiveDate,
-        staffName: draft.staffName,
+        staffName: selectedStaff?.name || editingDocument?.staffName || draft.staffName,
+        staffId: selectedStaff?.id || editingDocument?.staffId,
         writtenDate: draft.writtenDate,
       };
       let documentId = editingDocumentId;
@@ -213,7 +254,7 @@ export default function SalaryChanges() {
 
   return (
     <div className="space-y-5">
-      <style>{'@media print { @page { size: A4 portrait; margin: 12mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; inset: 0; width: 186mm; min-height: 273mm; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 10pt; } .salary-print td, .salary-print th { vertical-align: middle; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .no-print { display: none !important; } }'}</style>
+      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { margin-bottom: 2mm !important; } .salary-print h2 { font-size: 16pt; } .salary-print table { font-size: 8.5pt; line-height: 1.15; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { margin-top: 3mm !important; } .salary-print .salary-logo { margin-top: 3mm !important; height: 10mm !important; } .no-print { display: none !important; } }'}</style>
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">급여변경 사유서</h1>
@@ -253,14 +294,15 @@ export default function SalaryChanges() {
             <div><Label>급여변경 적용일</Label><Input id="salary-effective-date" type="date" value={draft.effectiveDate} onChange={(event) => setDraft((item) => ({ ...item, effectiveDate: event.target.value }))} /></div>
             <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
             <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
+            <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
             <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Input className="mt-2" placeholder="추가 지원내용 직접 입력" value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} /></div>
-            <div><Label>담당자</Label><Input value={draft.staffName} onChange={(event) => setDraft((item) => ({ ...item, staffName: event.target.value }))} /></div>
+            <div><Label>담당자(현재 전담인력)</Label><Select value={draft.staffId || "none"} onValueChange={(id) => setDraft((item) => ({ ...item, staffId: id === "none" ? "" : id }))} disabled={staffLoading || Boolean(staffError)}><SelectTrigger aria-label="담당자(현재 전담인력)"><SelectValue placeholder={staffLoading ? "명단 불러오는 중" : "전담인력 선택"} /></SelectTrigger><SelectContent><SelectItem value="none">선택해 주세요</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.role} {person.name}</SelectItem>)}</SelectContent></Select>{staffLoading && <p className="mt-1 text-xs text-muted-foreground">현재 전담인력 명단을 불러오고 있습니다.</p>}{staffError && <p className="mt-1 text-xs text-destructive">전담인력 명단을 불러오지 못했습니다. 다시 접속한 뒤 확인해 주세요.</p>}</div>
             <div><Label>작성일자</Label><Input type="date" value={draft.writtenDate} onChange={(event) => setDraft((item) => ({ ...item, writtenDate: event.target.value }))} /></div>
             <div className="md:col-span-2 flex flex-wrap gap-3">{CONFIRMATIONS.map((item) => <label key={item} className="flex items-center gap-2"><Checkbox checked={draft.confirmations.includes(item)} onCheckedChange={() => toggleConfirmation(item)} />{item}</label>)}</div>
             <div className="md:col-span-2 flex justify-end"><Button disabled={saving} onClick={save}>{saving ? "저장 중..." : "저장 및 이용자 정보 반영"}</Button></div>
           </div>
 
-          <article className="salary-print mx-auto w-full max-w-[794px] bg-white p-5 text-black shadow">
+          <article ref={printRef} className="salary-print mx-auto w-full max-w-[794px] bg-white p-5 text-black shadow">
             <header className="mb-4 grid grid-cols-[1fr_84px] items-stretch gap-4">
               <h2 className="flex items-center justify-center text-center text-2xl font-bold underline">급여변경 사유서 【상담내역포함】</h2>
               <div className="grid grid-rows-2 border border-black text-center"><div className="border-b border-black p-2 text-xs">센터장</div><div /></div>
@@ -273,15 +315,15 @@ export default function SalaryChanges() {
                 <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTier} / {currentHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간</td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
-                <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="border border-black p-2" colSpan={6}>{(selectedUser.supportTypes || []).join(", ") || "-"}</td></tr>
-                <tr><th className="border border-black p-2">급여제공<br/>변경내역</th><td className="border border-black p-2" colSpan={6}>{draft.nextSupportTypes.join(", ")}{draft.nextSupportDetail ? " / " + draft.nextSupportDetail : ""}</td></tr>
+                <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.currentSupportDetail || "-"}</td></tr>
+                <tr><th className="border border-black p-2">급여제공<br/>변경내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.nextSupportTypes.join(", ")}{draft.nextSupportDetail ? "\n" + draft.nextSupportDetail : ""}</td></tr>
                 <tr><th className="border border-black p-2">확인 사항</th><td className="border border-black p-2" colSpan={6}>{CONFIRMATIONS.map((item) => <div key={item}>{draft.confirmations.includes(item) ? "☑" : "☐"} {item}</div>)}</td></tr>
                 <tr><th className="border border-black p-2">급여변경<br/>적용일</th><td className="border border-black p-2" colSpan={6}>{draft.effectiveDate} 부터</td></tr>
               </tbody>
             </table>
-            <div className="mt-4 text-center">담당자(전담관리인력): {draft.staffName || "　　　　　　"} (서명)</div>
+            <div className="salary-signature mt-4 text-center">담당자(전담관리인력): {staff.find((person) => person.id === draft.staffId)?.name || editingDocument?.staffName || "　　　　　　"} (서명)</div>
             <div className="mt-3 text-center">{draft.writtenDate}</div>
-            <img src={dongbaekLogo} alt="부천의료복지사회적협동조합 동백 장애인활동지원센터" className="mx-auto mt-4 h-12 w-auto max-w-full object-contain" />
+            <img src={dongbaekLogo} alt="부천의료복지사회적협동조합 동백 장애인활동지원센터" className="salary-logo mx-auto mt-4 h-12 w-auto max-w-full object-contain" />
           </article>
         </>
       )}

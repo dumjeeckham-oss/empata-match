@@ -401,10 +401,12 @@ export interface SalaryChangeDocument {
   changeReason: string;
   previousSupportTypes: string[];
   nextSupportTypes: string[];
+  previousSupportDetail?: string;
   nextSupportDetail?: string;
   confirmationItems: string[];
   effectiveDate: string;
   staffName: string;
+  staffId?: string;
   writtenDate: string;
   createdAt?: unknown;
   updatedAt?: unknown;
