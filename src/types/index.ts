@@ -397,6 +397,10 @@ export interface SalaryChangeDocument {
   nextTierLabel?: string;
   nextIncomeType?: string;
   nextHours: number;
+  /** 변경 후 서비스가 적용될 활동지원사별 요일·시간 */
+  requiredWorkerId?: string;
+  requiredWorkerName?: string;
+  requiredSchedule?: WeeklySchedule[];
   counselingNotes: string;
   changeReason: string;
   previousSupportTypes: string[];

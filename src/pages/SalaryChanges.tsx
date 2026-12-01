@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ClipboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
-import { HANDOVER_STAFF_COLLECTION, SALARY_CHANGES_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
-import type { SalaryChangeDocument, ServiceUser, VoucherChangeHistoryEntry } from "@/types";
+import { HANDOVER_STAFF_COLLECTION, MATCHING_HISTORY_COLLECTION, SALARY_CHANGES_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
+import type { MatchingHistoryRecord, SalaryChangeDocument, ServiceUser, VoucherChangeHistoryEntry, WeeklySchedule, Worker } from "@/types";
 import { SUPPORT_TYPES, VOUCHER_HOURS } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,6 +17,8 @@ import { toast } from "@/hooks/use-toast";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
+import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
+import { formatServiceScheduleOverview } from "@/lib/serviceSchedule";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
@@ -48,6 +50,8 @@ type Draft = {
   staffName: string;
   staffId: string;
   writtenDate: string;
+  requiredWorkerId: string;
+  requiredSchedule: WeeklySchedule[];
 };
 
 const emptyDraft: Draft = {
@@ -65,6 +69,8 @@ const emptyDraft: Draft = {
   staffName: "",
   staffId: "",
   writtenDate: today,
+  requiredWorkerId: "",
+  requiredSchedule: [],
 };
 
 export default function SalaryChanges() {
@@ -72,9 +78,13 @@ export default function SalaryChanges() {
   const { data: usersRaw, update: updateUser, loading, error } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: documentsRaw, add: addDocument, update: updateDocument, loading: documentsLoading } = useCollection<SalaryChangeDocument>(SALARY_CHANGES_COLLECTION);
   const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
+  const { data: workersRaw, loading: workersLoading, error: workersError, update: updateWorker } = useCollection<Worker>(WORKERS_COLLECTION);
+  const { data: matchingRaw, loading: matchingLoading, error: matchingError, update: updateMatching } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
   const users = usersRaw || [];
   const documents = documentsRaw || [];
   const staff = mergeHandoverStaff(staffRaw || []).filter((person) => person.active);
+  const workers = workersRaw || [];
+  const matchingRecords = matchingRaw || [];
   const printRef = useRef<HTMLElement>(null);
   const [selectedUserId, setSelectedUserId] = useState(searchParams.get("userId") || "");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -115,10 +125,11 @@ export default function SalaryChanges() {
     return () => window.clearTimeout(timer);
   }, [pendingPrint, started, editingDocumentId]);
 
-  if (loading || documentsLoading) return <div className="flex min-h-[280px] items-center justify-center text-muted-foreground">이용자 정보를 불러오는 중입니다...</div>;
-  if (error) return <div className="rounded-lg border border-destructive/30 p-4 text-destructive">{error}</div>;
+  if (loading || documentsLoading || workersLoading || matchingLoading) return <div className="flex min-h-[280px] items-center justify-center text-muted-foreground">이용자와 매칭 정보를 불러오는 중입니다...</div>;
+  if (error || workersError || matchingError) return <div className="rounded-lg border border-destructive/30 p-4 text-destructive">{error || workersError || matchingError}</div>;
 
   const selectedUser = users.find((user) => user.id === selectedUserId);
+  const assignedWorkerIds = [...new Set([...(selectedUser?.assignedHelperIds || []), ...(selectedUser?.assigned_workers || [])])];
   const editingDocument = documents.find((item) => item.id === editingDocumentId);
   const query = documentSearch.trim().toLocaleLowerCase();
   const filteredDocuments = [...documents]
@@ -143,6 +154,11 @@ export default function SalaryChanges() {
       staffId: "",
       effectiveDate: today,
       writtenDate: today,
+      requiredWorkerId: (selectedUser.assignedHelperIds || selectedUser.assigned_workers || [])[0] || "",
+      requiredSchedule: (() => {
+        const workerId = (selectedUser.assignedHelperIds || selectedUser.assigned_workers || [])[0];
+        return workerId ? selectedUser.assignmentSchedules?.[workerId] || ((selectedUser.assignedHelperIds || selectedUser.assigned_workers || []).length === 1 ? selectedUser.weeklySchedule || [] : []) : [];
+      })(),
     });
     setEditingDocumentId(null);
     setStarted(true);
@@ -166,6 +182,8 @@ export default function SalaryChanges() {
       staffName: documentItem.staffName,
       staffId: documentItem.staffId || staff.find((person) => person.name === documentItem.staffName)?.id || "",
       writtenDate: documentItem.writtenDate,
+      requiredWorkerId: documentItem.requiredWorkerId || "",
+      requiredSchedule: documentItem.requiredSchedule || [],
     });
     setEditingDocumentId(documentItem.id);
     setStarted(true);
@@ -201,6 +219,18 @@ export default function SalaryChanges() {
       toast({ title: "담당자 명단을 확인할 수 없습니다.", description: "전담인력 정보를 다시 불러온 뒤 저장해 주세요.", variant: "destructive" });
       return;
     }
+    if (workersLoading || workersError || matchingLoading || matchingError) {
+      toast({ title: "매칭 정보를 확인할 수 없습니다.", description: "활동지원사와 매칭 이력을 다시 불러온 뒤 저장해 주세요.", variant: "destructive" });
+      return;
+    }
+    if (draft.requiredWorkerId && !assignedWorkerIds.includes(draft.requiredWorkerId)) {
+      toast({ title: "현재 담당 활동지원사를 확인해 주세요.", description: "이용자 관리에 등록된 담당자만 업무시간을 변경할 수 있습니다.", variant: "destructive" });
+      return;
+    }
+    if (draft.requiredWorkerId && !draft.requiredSchedule.some((day) => day.slots.length > 0)) {
+      toast({ title: "필요 요일 및 시간을 입력해 주세요.", description: "선택한 활동지원사의 일정표에서 시간을 선택해 주세요.", variant: "destructive" });
+      return;
+    }
     const selectedStaff = staff.find((person) => person.id === draft.staffId);
     if (!selectedStaff && !editingDocument?.staffName) {
       toast({ title: "담당자를 선택해 주세요.", variant: "destructive" });
@@ -227,6 +257,9 @@ export default function SalaryChanges() {
         nextTierLabel: draft.nextTierLabel || "",
         nextIncomeType: draft.nextIncomeType,
         nextHours: draft.nextHours,
+        requiredWorkerId: draft.requiredWorkerId || undefined,
+        requiredWorkerName: workers.find((worker) => worker.id === draft.requiredWorkerId)?.name,
+        requiredSchedule: draft.requiredWorkerId ? draft.requiredSchedule : undefined,
         counselingNotes: draft.counselingNotes,
         changeReason: draft.changeReason,
         previousSupportTypes: editingDocument?.previousSupportTypes ?? selectedUser.supportTypes ?? [],
@@ -263,17 +296,44 @@ export default function SalaryChanges() {
         previousSupportTypes: selectedUser.supportTypes || [],
         nextSupportTypes,
       };
+      const nextAssignmentSchedules = draft.requiredWorkerId
+        ? { ...(selectedUser.assignmentSchedules || {}), [draft.requiredWorkerId]: draft.requiredSchedule }
+        : selectedUser.assignmentSchedules;
+      const nextUserMatchingHistory = draft.requiredWorkerId
+        ? (selectedUser.matchingHistory || []).map((entry) => entry.workerId === draft.requiredWorkerId && !entry.serviceEndDate
+          ? { ...entry, serviceSchedule: draft.requiredSchedule, updatedAt: new Date().toISOString() }
+          : entry)
+        : selectedUser.matchingHistory;
       await updateUser(selectedUser.id, {
         voucherTier: draft.nextTier,
         voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "",
         voucherIncomeType: draft.nextIncomeType,
         voucherHours: draft.nextHours,
         supportTypes: nextSupportTypes,
+        ...(draft.requiredWorkerId ? {
+          assignmentSchedules: nextAssignmentSchedules,
+          ...(assignedWorkerIds.length === 1 ? { weeklySchedule: draft.requiredSchedule } : {}),
+          matchingHistory: nextUserMatchingHistory,
+        } : {}),
         voucherChangeHistory: previousHistory
           ? (selectedUser.voucherChangeHistory || []).map((item) => item.documentId === editingDocumentId ? history : item)
           : [...(selectedUser.voucherChangeHistory || []), history],
       });
-      toast({ title: editingDocumentId ? "급여변경 사유서 수정 완료" : "급여변경 사유서 저장 완료", description: "변경 후 바우처와 지원종류가 이용자 기본정보에 반영되었습니다." });
+      if (draft.requiredWorkerId) {
+        const chosenWorker = workers.find((worker) => worker.id === draft.requiredWorkerId);
+        if (chosenWorker?.id) {
+          const activeServiceDates = new Set((selectedUser.matchingHistory || [])
+            .filter((entry) => entry.workerId === draft.requiredWorkerId && !entry.serviceEndDate)
+            .map((entry) => entry.serviceStartDate));
+          const nextWorkerHistory = (chosenWorker.matchingHistory || []).map((entry) => activeServiceDates.has(entry.serviceStartDate) && !entry.serviceEndDate
+            ? { ...entry, serviceSchedule: draft.requiredSchedule, updatedAt: new Date().toISOString() }
+            : entry);
+          await updateWorker(chosenWorker.id, { matchingHistory: nextWorkerHistory });
+        }
+        const activeLogs = matchingRecords.filter((record) => record.userId === selectedUser.id && record.workerId === draft.requiredWorkerId && record.type === "매칭" && !record.endDate);
+        await Promise.all(activeLogs.map((record) => record.id ? updateMatching(record.id, { serviceSchedule: draft.requiredSchedule }) : Promise.resolve()));
+      }
+      toast({ title: editingDocumentId ? "급여변경 사유서 수정 완료" : "급여변경 사유서 저장 완료", description: draft.requiredWorkerId ? "변경된 요일·시간이 이용자와 담당 활동지원사 매칭정보에 반영되었습니다." : "변경 후 바우처와 지원종류가 이용자 기본정보에 반영되었습니다." });
     } catch (saveError) {
       console.error(saveError);
       toast({ title: "저장 실패", description: "네트워크와 입력 내용을 확인한 뒤 다시 시도해 주세요.", variant: "destructive" });
@@ -288,7 +348,7 @@ export default function SalaryChanges() {
 
   return (
     <div className="space-y-5">
-      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; height: 281mm; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { flex: 0 0 auto; margin-bottom: 2mm !important; } .salary-print h2 { font-size: 19pt; } .salary-print table { flex: 1 1 auto; height: 100%; table-layout: fixed; font-size: 9pt; line-height: 1.2; } .salary-print tbody { height: 100%; } .salary-print tbody tr:nth-child(1) { height: 6%; } .salary-print tbody tr:nth-child(2) { height: 6%; } .salary-print tbody tr:nth-child(3) { height: 6%; } .salary-print tbody tr:nth-child(4) { height: 8%; } .salary-print tbody tr:nth-child(5) { height: 21%; } .salary-print tbody tr:nth-child(6) { height: 9%; } .salary-print tbody tr:nth-child(7) { height: 11%; } .salary-print tbody tr:nth-child(8) { height: 11%; } .salary-print tbody tr:nth-child(9) { height: 13%; } .salary-print tbody tr:nth-child(10) { height: 8%; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { flex: 0 0 auto; margin-top: 3mm !important; } .salary-print .salary-logo { flex: 0 0 auto; margin-top: 3mm !important; height: 12mm !important; } .no-print { display: none !important; } }'}</style>
+      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; height: 281mm; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { flex: 0 0 auto; margin-bottom: 2mm !important; } .salary-print h2 { font-size: 19pt; } .salary-print table { flex: 1 1 auto; height: 100%; table-layout: fixed; font-size: 9pt; line-height: 1.2; } .salary-print tbody { height: 100%; } .salary-print tbody tr:nth-child(1) { height: 6%; } .salary-print tbody tr:nth-child(2) { height: 6%; } .salary-print tbody tr:nth-child(3) { height: 6%; } .salary-print tbody tr:nth-child(4) { height: 8%; } .salary-print tbody tr:nth-child(5) { height: 8%; } .salary-print tbody tr:nth-child(6) { height: 18%; } .salary-print tbody tr:nth-child(7) { height: 8%; } .salary-print tbody tr:nth-child(8) { height: 9%; } .salary-print tbody tr:nth-child(9) { height: 9%; } .salary-print tbody tr:nth-child(10) { height: 12%; } .salary-print tbody tr:nth-child(11) { height: 7%; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { flex: 0 0 auto; margin-top: 3mm !important; } .salary-print .salary-logo { flex: 0 0 auto; margin-top: 3mm !important; height: 12mm !important; } .no-print { display: none !important; } }'}</style>
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">급여변경 사유서</h1>
@@ -314,6 +374,27 @@ export default function SalaryChanges() {
             <div><Label>변경 후 시간</Label><Input type="number" min={0} value={draft.nextHours} onChange={(event) => setDraft((item) => ({ ...item, nextHours: Number(event.target.value) || 0 }))} /></div>
             {draft.nextTier === 0 && <div><Label>구간명</Label><Input value={draft.nextTierLabel} onChange={(event) => setDraft((item) => ({ ...item, nextTierLabel: event.target.value }))} /></div>}
             <div><Label>급여변경 적용일</Label><Input id="salary-effective-date" type="date" value={draft.effectiveDate} onChange={(event) => setDraft((item) => ({ ...item, effectiveDate: event.target.value }))} /></div>
+            <div className="md:col-span-2 rounded-md border p-3">
+              <Label>변경 후 필요 요일 및 시간</Label>
+              <p className="mt-1 text-xs text-muted-foreground">담당 활동지원사를 선택하고 시간표를 수정하면 이용자 정보와 해당 지원사의 담당 이용자 시간표에 함께 반영됩니다.</p>
+              <div className="mt-2 max-w-md">
+                <SearchableNameSelect
+                  label="일정을 적용할 담당 활동지원사"
+                  value={draft.requiredWorkerId}
+                  onValueChange={(workerId) => {
+                    const currentSchedule = workerId
+                      ? selectedUser.assignmentSchedules?.[workerId] || (assignedWorkerIds.length === 1 ? selectedUser.weeklySchedule || [] : [])
+                      : [];
+                    setDraft((item) => ({ ...item, requiredWorkerId: workerId, requiredSchedule: currentSchedule }));
+                  }}
+                  options={assignedWorkerIds.map((workerId) => {
+                    const worker = workers.find((item) => item.id === workerId);
+                    return { id: workerId, name: worker?.name || selectedUser.assignedHelperNames?.[assignedWorkerIds.indexOf(workerId)] || "이름 확인 필요", detail: worker?.phone || "현재 담당 활동지원사" };
+                  })}
+                />
+              </div>
+              {draft.requiredWorkerId ? <div className="mt-3"><WeeklySchedulePicker value={draft.requiredSchedule} onChange={(requiredSchedule) => setDraft((item) => ({ ...item, requiredSchedule }))} /></div> : <p className="mt-2 text-sm text-muted-foreground">현재 담당 활동지원사를 선택하면 요일과 시간을 입력할 수 있습니다.</p>}
+            </div>
             <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, counselingNotes: value })))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
             <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, changeReason: value })))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
             <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, currentSupportDetail: value })))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
@@ -335,6 +416,7 @@ export default function SalaryChanges() {
                 <tr><th className="border border-black p-2">연락처</th><td className="border border-black p-2">{selectedUser.phone}</td><th className="border border-black p-2">장애유형</th><td className="border border-black p-2">{[selectedUser.disabilityType, selectedUser.secondaryDisabilityType].filter(Boolean).join(" / ")}</td><th className="border border-black p-2">장애정도</th><td className="border border-black p-2">{selectedUser.disabilityDegree || "-"}</td></tr>
                 <tr><th className="border border-black p-2">주소</th><td className="border border-black p-2" colSpan={5}>{selectedUser.address || "-"}</td></tr>
                 <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTier} / {currentHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간</td></tr>
+                <tr><th className="border border-black p-2">필요 요일<br/>및 시간</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.requiredWorkerId ? `${workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "활동지원사"}\n${formatServiceScheduleOverview(draft.requiredSchedule)}` : "-"}</td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.currentSupportDetail || "-"}</td></tr>
