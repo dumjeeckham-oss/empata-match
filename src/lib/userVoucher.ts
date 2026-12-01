@@ -12,6 +12,11 @@ export function parseVoucherIncomeType(value: string): string {
   return `${match[1]}형`;
 }
 
+/** 일괄 업로드에서 비어 있는 소득구간은 기존 입력을 유지한다. */
+export function preserveVoucherIncome(incoming: string | undefined, existing: string | undefined): string {
+  return String(incoming || "").trim() || String(existing || "").trim();
+}
+
 export function formatVoucherTier(source: VoucherTierSource, fallback = "미등록"): string {
   const custom = String(source.voucherTierLabel || "").trim();
   const tier = Number(source.voucherTier);

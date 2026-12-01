@@ -65,7 +65,7 @@ import { chronologicalPeriods } from "@/lib/historicalPeriods";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { getComparableDateValue, getFormattedDuration } from "@/lib/utils";
 import { isWithinRecentMonths } from "@/lib/dashboardStats";
-import { formatVoucherTier, parseVoucherIncomeType, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
+import { formatVoucherTier, parseVoucherIncomeType, preserveVoucherIncome, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 import { buildServiceProviderHistorySegments, getFirstServiceStartDate, isRecontractedUser } from "@/lib/serviceHistory";
 import { formatRequiredVoucherGap } from "@/lib/serviceHours";
 import { findAssignmentScheduleConflict, formatUserServiceScheduleOverview, getMissingAssignmentScheduleIds, hasServiceSchedule, updateAssignmentSchedule } from "@/lib/serviceSchedule";
@@ -1145,9 +1145,11 @@ const UserManagement = () => {
         const payload = await geocodeIfNeeded(item);
         const existing = users.find((u) => makeUniqueKey(u.name, u.phone, getIdentityFallbackContext(u as any)) === itemKey);
         if (existing?.id) {
-          await update(existing.id, payload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">);
+          // 이전 업로드 양식의 빈 소득구간은 기존 값을 지우지 않는다.
+          const updatePayload = { ...payload, voucherIncomeType: preserveVoucherIncome(payload.voucherIncomeType, existing.voucherIncomeType) };
+          await update(existing.id, updatePayload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">);
           updated += 1;
-          await syncUserToWorkers(existing.id, payload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">, workers, existing.assignedHelperIds ?? [], updateWorker);
+          await syncUserToWorkers(existing.id, updatePayload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">, workers, existing.assignedHelperIds ?? [], updateWorker);
         } else {
           const ref = await add(payload as Omit<ServiceUser, "id">);
           inserted += 1;
