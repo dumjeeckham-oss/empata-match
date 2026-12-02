@@ -2536,14 +2536,14 @@ const UserManagement = () => {
                 <p className="py-8 text-center text-sm text-muted-foreground">해당 조건에 해당하는 대상자가 없습니다.</p>
               ) : (
                 <div className="max-h-[520px] overflow-auto">
-                  <table className="w-full text-sm">
+                  <table className="w-full min-w-[620px] table-fixed text-sm">
                     <thead>
                       <tr className="border-b text-left text-muted-foreground">
-                        <th className="py-2 pr-3">이름</th>
-                        <th className="py-2 pr-3">주요 일자</th>
-                        <th className="py-2 pr-3">상태</th>
-                        <th className="py-2 pr-3">비고/사유</th>
-                        <th className="py-2 text-right">바로가기</th>
+                        <th className="w-[88px] py-2 pr-3">이름</th>
+                        <th className="w-[112px] py-2 pr-3">주요 일자</th>
+                        <th className="w-[150px] py-2 pr-3">상태</th>
+                        <th className="w-[190px] py-2 pr-3">비고/사유</th>
+                        <th className="w-[80px] py-2 text-right">바로가기</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2551,8 +2551,8 @@ const UserManagement = () => {
                         <tr key={row.id} className="border-b hover:bg-muted/40 cursor-pointer" onClick={() => openSummaryUser(row.userId)}>
                           <td className="py-2 pr-3 font-medium">{row.name}</td>
                           <td className="py-2 pr-3 whitespace-nowrap">{row.date || "미등록"}</td>
-                          <td className="py-2 pr-3"><Badge variant={row.status.includes("해지") ? "destructive" : row.status.includes("대기") ? "secondary" : "default"}>{row.status}</Badge></td>
-                          <td className="py-2 pr-3 max-w-[260px] truncate">{row.note || "-"}</td>
+                          <td className="py-2 pr-3"><Badge className="whitespace-normal break-keep text-left leading-relaxed" variant={row.status.includes("해지") ? "destructive" : row.status.includes("대기") ? "secondary" : "default"}>{row.status}</Badge></td>
+                          <td className="py-2 pr-3 break-keep">{row.note || "-"}</td>
                           <td className="py-2 text-right"><Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); openSummaryUser(row.userId); }}>상세</Button></td>
                         </tr>
                       ))}
