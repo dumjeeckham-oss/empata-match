@@ -17,7 +17,7 @@ import { toast } from "@/hooks/use-toast";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
-import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
+import { WeeklySchedulePicker, WEEKLY_SCHEDULE_COLORS } from "@/components/WeeklySchedulePicker";
 import { formatServiceScheduleOverview } from "@/lib/serviceSchedule";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -350,6 +350,30 @@ export default function SalaryChanges() {
   const eligibleWorkerIds = selectedUser ? getWorkerIdsForServiceDate(selectedUser, draft.effectiveDate) : [];
   const editingDocument = documents.find((item) => item.id === editingDocumentId);
   const draftContractPeriod = selectedUser ? getContractPeriodForDate(selectedUser, draft.effectiveDate) : undefined;
+  const eligibleWorkerSchedules = selectedUser ? eligibleWorkerIds.map((workerId) => {
+    const workerIndex = eligibleWorkerIds.indexOf(workerId);
+    const worker = workers.find((item) => item.id === workerId);
+    const matchingRecord = [...matchingRecords]
+      .filter((record) => record.userId === selectedUser.id && record.workerId === workerId && record.type === "매칭"
+        && record.date <= draft.effectiveDate && (!record.endDate || record.endDate >= draft.effectiveDate))
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+    const salaryRecord = documents
+      .filter((item) => item.userId === selectedUser.id && item.requiredWorkerId === workerId
+        && item.id !== editingDocumentId && item.effectiveDate <= draft.effectiveDate
+        && (!draftContractPeriod?.id || getDocumentContractPeriodId(item, selectedUser) === draftContractPeriod.id)
+        && hasRecordedSchedule(item))
+      .sort(latestFirst)[0];
+    const schedule = matchingRecord?.serviceSchedule
+      || salaryRecord?.requiredSchedule
+      || selectedUser.assignmentSchedules?.[workerId]
+      || (eligibleWorkerIds.length === 1 ? selectedUser.weeklySchedule : undefined);
+    return {
+      id: workerId,
+      name: worker?.name || matchingRecord?.workerName || selectedUser.assignedHelperNames?.[assignedWorkerIds.indexOf(workerId)] || "이름 확인 필요",
+      schedule,
+      workerIndex,
+    };
+  }) : [];
   const query = documentSearch.trim().toLocaleLowerCase();
   const filteredDocuments = [...documents]
     .filter((item) => !query || [item.userName, item.userPhone, item.effectiveDate, item.staffName, item.nextTier, item.nextTierLabel, item.nextIncomeType]
@@ -784,6 +808,15 @@ export default function SalaryChanges() {
             <div className="md:col-span-2 rounded-md border p-3">
               <Label>변경 후 필요 요일 및 시간</Label>
               <p className="mt-1 text-xs text-muted-foreground">담당 활동지원사를 선택하고 시간표를 수정하면 이용자 정보와 해당 지원사의 담당 이용자 시간표에 함께 반영됩니다.</p>
+              {eligibleWorkerSchedules.length > 1 && <div className="mt-3 rounded-md border bg-muted/10 p-3">
+                <p className="mb-2 text-sm font-medium">적용일 기준 담당 활동지원사별 실제 서비스 시간</p>
+                <WeeklySchedulePicker
+                  value={[]}
+                  onChange={() => undefined}
+                  readOnly
+                  comparisonSchedules={eligibleWorkerSchedules.map(({ id, name, schedule }) => ({ id, name, schedule }))}
+                />
+              </div>}
               <div className="mt-2 max-w-md">
                 <SearchableNameSelect
                   label="일정을 적용할 담당 활동지원사"
@@ -801,7 +834,13 @@ export default function SalaryChanges() {
                   })}
                 />
               </div>
-              {draft.requiredWorkerId ? <div className="mt-3"><WeeklySchedulePicker value={draft.requiredSchedule} onChange={(requiredSchedule) => setDraft((item) => ({ ...item, requiredSchedule }))} /></div> : <p className="mt-2 text-sm text-muted-foreground">현재 담당 활동지원사를 선택하면 요일과 시간을 입력할 수 있습니다.</p>}
+              {draft.requiredWorkerId ? <div className="mt-3">
+                <p className="mb-2 text-sm font-medium" style={{ color: WEEKLY_SCHEDULE_COLORS[Math.max(0, eligibleWorkerIds.indexOf(draft.requiredWorkerId)) % WEEKLY_SCHEDULE_COLORS.length].cell }}>
+                  <span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-full ${WEEKLY_SCHEDULE_COLORS[Math.max(0, eligibleWorkerIds.indexOf(draft.requiredWorkerId)) % WEEKLY_SCHEDULE_COLORS.length].dot}`} />
+                  {workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "선택한 활동지원사"} 변경 후 시간 입력
+                </p>
+                <WeeklySchedulePicker value={draft.requiredSchedule} onChange={(requiredSchedule) => setDraft((item) => ({ ...item, requiredSchedule }))} />
+              </div> : <p className="mt-2 text-sm text-muted-foreground">현재 담당 활동지원사를 선택하면 요일과 시간을 입력할 수 있습니다.</p>}
             </div>
             <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, counselingNotes: value })))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
             <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, changeReason: value })))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
@@ -824,7 +863,7 @@ export default function SalaryChanges() {
                 <tr><th className="border border-black p-2">연락처</th><td className="border border-black p-2">{selectedUser.phone}</td><th className="border border-black p-2">장애유형</th><td className="border border-black p-2">{[selectedUser.disabilityType, selectedUser.secondaryDisabilityType].filter(Boolean).join(" / ")}</td><th className="border border-black p-2">장애정도</th><td className="border border-black p-2">{selectedUser.disabilityDegree || "-"}</td></tr>
                 <tr><th className="border border-black p-2">주소</th><td className="border border-black p-2" colSpan={5}>{selectedUser.address || "-"}</td></tr>
                 <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTierForDraft} / {currentHours}시간<br/>{draft.previousProvinceAdditionalName || "시도 추가지원"} {draft.previousProvinceAdditionalHours}시간 · {draft.previousCityAdditionalName || "시군구 추가지원"} {draft.previousCityAdditionalHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간<br/>{draft.nextProvinceAdditionalName || "시도 추가지원"} {draft.nextProvinceAdditionalHours}시간 · {draft.nextCityAdditionalName || "시군구 추가지원"} {draft.nextCityAdditionalHours}시간</td></tr>
-                <tr><th className="border border-black p-2">필요 요일<br/>및 시간</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.requiredWorkerId ? `${workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "활동지원사"}\n${formatServiceScheduleOverview(draft.requiredSchedule)}` : "-"}</td></tr>
+                <tr><th className="border border-black p-2">필요 요일<br/>및 시간</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.requiredWorkerId ? <><span className="font-bold" style={{ color: WEEKLY_SCHEDULE_COLORS[Math.max(0, eligibleWorkerIds.indexOf(draft.requiredWorkerId)) % WEEKLY_SCHEDULE_COLORS.length].cell }}>● {workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "활동지원사"}</span><br />{formatServiceScheduleOverview(draft.requiredSchedule)}</> : "-"}</td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.currentSupportDetail || "-"}</td></tr>

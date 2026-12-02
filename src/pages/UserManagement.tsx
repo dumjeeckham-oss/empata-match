@@ -57,7 +57,7 @@ import {
 import * as XLSX from "xlsx";
 import { toast } from "@/hooks/use-toast";
 import { Trash2, PhoneCall, Edit3 } from "lucide-react";
-import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
+import { WeeklySchedulePicker, WEEKLY_SCHEDULE_COLORS } from "@/components/WeeklySchedulePicker";
 import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { AddHistoricalPeriod } from "@/components/AddHistoricalPeriod";
 import { AddHistoricalMatch } from "@/components/AddHistoricalMatch";
@@ -3079,14 +3079,15 @@ const UserManagement = () => {
                     <div className="space-y-2">
                       <p className="text-sm font-semibold">지원사별 실제 서비스 제공시간</p>
                       <div className="grid gap-2 md:grid-cols-2">
-                        {(detailTarget.assignedHelperIds || []).map((workerId) => {
+                        {(detailTarget.assignedHelperIds || []).map((workerId, workerIndex) => {
                           const worker = workers.find((item) => item.id === workerId);
                           const schedule = (detailTarget.assignedHelperIds || []).length === 1 && hasServiceSchedule(detailTarget.weeklySchedule)
                             ? detailTarget.weeklySchedule
                             : detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
+                          const color = WEEKLY_SCHEDULE_COLORS[workerIndex % WEEKLY_SCHEDULE_COLORS.length];
                           return (
-                            <div key={workerId} className="rounded-md border bg-muted/20 p-3">
-                              <p className="font-medium">{worker?.name || workerId}</p>
+                            <div key={workerId} className={`rounded-md border ${color.border} bg-muted/20 p-3`}>
+                              <p className={`font-semibold ${color.text}`}><span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-full ${color.dot}`} />{worker?.name || workerId}</p>
                               <p className="mt-1 text-sm text-muted-foreground">{formatScheduleSummary(schedule)}</p>
                             </div>
                           );
@@ -3096,7 +3097,17 @@ const UserManagement = () => {
                   )}
                   <div>
                     <p className="mb-2 text-sm text-muted-foreground">필요 요일 및 시간</p>
-                    <WeeklySchedulePicker value={detailTarget.weeklySchedule} onChange={() => undefined} readOnly />
+                    <WeeklySchedulePicker
+                      value={detailTarget.weeklySchedule}
+                      onChange={() => undefined}
+                      readOnly
+                      comparisonSchedules={(detailTarget.assignedHelperIds || []).map((workerId) => ({
+                        name: workers.find((worker) => worker.id === workerId)?.name || workerId,
+                        schedule: (detailTarget.assignedHelperIds || []).length === 1 && hasServiceSchedule(detailTarget.weeklySchedule)
+                          ? detailTarget.weeklySchedule
+                          : detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined),
+                      }))}
+                    />
                     <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground">
                       {formatRequiredVoucherGap(detailTarget)}
                     </div>
