@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ClipboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
@@ -37,6 +37,13 @@ function pasteWithoutQuotes<T extends HTMLInputElement | HTMLTextAreaElement>(ev
 
 function hasRecordedSchedule(documentItem: SalaryChangeDocument): boolean {
   return Boolean(documentItem.requiredWorkerId && documentItem.requiredSchedule?.some((day) => day.slots.length > 0));
+}
+
+function scheduleSignature(schedule: WeeklySchedule[] | undefined): string {
+  const dayOrder: WeeklySchedule["day"][] = ["월", "화", "수", "목", "금", "토", "일"];
+  return JSON.stringify([...(schedule || [])]
+    .sort((a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day))
+    .map((day) => ({ day: day.day, slots: [...day.slots].sort((a, b) => a - b), alternativeSlots: [...(day.alternativeSlots || [])].sort((a, b) => a - b) })));
 }
 
 type Draft = {
@@ -84,11 +91,11 @@ export default function SalaryChanges() {
   const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
   const { data: workersRaw, loading: workersLoading, error: workersError, update: updateWorker } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: matchingRaw, loading: matchingLoading, error: matchingError, update: updateMatching } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
-  const users = usersRaw || [];
-  const documents = documentsRaw || [];
+  const users = useMemo(() => usersRaw || [], [usersRaw]);
+  const documents = useMemo(() => documentsRaw || [], [documentsRaw]);
   const staff = mergeHandoverStaff(staffRaw || []).filter((person) => person.active);
-  const workers = workersRaw || [];
-  const matchingRecords = matchingRaw || [];
+  const workers = useMemo(() => workersRaw || [], [workersRaw]);
+  const matchingRecords = useMemo(() => matchingRaw || [], [matchingRaw]);
   const printRef = useRef<HTMLElement>(null);
   const [selectedUserId, setSelectedUserId] = useState(searchParams.get("userId") || "");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -97,6 +104,87 @@ export default function SalaryChanges() {
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
   const [documentSearch, setDocumentSearch] = useState("");
   const [pendingPrint, setPendingPrint] = useState<{ id: string; request: number } | null>(null);
+  const scheduleReconcileKey = useRef("");
+
+  useEffect(() => {
+    if (loading || documentsLoading || workersLoading || matchingLoading || workersError || matchingError || error || saving || !selectedUserId) return;
+    const user = users.find((item) => item.id === selectedUserId);
+    if (!user || ["계약해지", "타기관 계약", "보류"].includes(user.contractStatus)) return;
+    const currentWorkerIds = [...new Set([...(user.assignedHelperIds || []), ...(user.assigned_workers || [])])]
+      .filter((id) => workers.some((worker) => worker.id === id && worker.contractStatus !== "퇴사"));
+    if (!currentWorkerIds.length) return;
+
+    const candidates = documents
+      .filter((item) => item.userId === selectedUserId && currentWorkerIds.includes(item.requiredWorkerId || "") && hasRecordedSchedule(item))
+      .sort((a, b) => String(b.effectiveDate || "").localeCompare(String(a.effectiveDate || ""))
+        || String(b.writtenDate || "").localeCompare(String(a.writtenDate || "")));
+    const latestScheduleByWorker = new Map<string, SalaryChangeDocument>();
+    for (const item of candidates) {
+      const workerId = item.requiredWorkerId;
+      if (workerId && !latestScheduleByWorker.has(workerId)) latestScheduleByWorker.set(workerId, item);
+    }
+    if (!latestScheduleByWorker.size) return;
+
+    const key = `${selectedUserId}:${[...latestScheduleByWorker].map(([workerId, item]) => `${workerId}:${item.id}:${item.effectiveDate}:${scheduleSignature(item.requiredSchedule)}`).join("|")}`;
+    if (scheduleReconcileKey.current === key) return;
+    scheduleReconcileKey.current = key;
+
+    void (async () => {
+      const nextAssignmentSchedules = { ...(user.assignmentSchedules || {}) };
+      let schedulesChanged = false;
+      for (const [workerId, item] of latestScheduleByWorker) {
+        const schedule = item.requiredSchedule;
+        if (!schedule || scheduleSignature(nextAssignmentSchedules[workerId]) === scheduleSignature(schedule)) continue;
+        nextAssignmentSchedules[workerId] = schedule;
+        schedulesChanged = true;
+      }
+
+      const nextUserMatchingHistory = (user.matchingHistory || []).map((entry) => {
+        const schedule = latestScheduleByWorker.get(entry.workerId)?.requiredSchedule;
+        return schedule && !entry.serviceEndDate && scheduleSignature(entry.serviceSchedule) !== scheduleSignature(schedule)
+          ? { ...entry, serviceSchedule: schedule, updatedAt: new Date().toISOString() }
+          : entry;
+      });
+      const userHistoryChanged = nextUserMatchingHistory.some((entry, index) => entry !== user.matchingHistory?.[index]);
+      if (schedulesChanged || userHistoryChanged) {
+        await updateUser(selectedUserId, {
+          ...(schedulesChanged ? {
+            assignmentSchedules: nextAssignmentSchedules,
+            ...(currentWorkerIds.length === 1 && nextAssignmentSchedules[currentWorkerIds[0]] ? { weeklySchedule: nextAssignmentSchedules[currentWorkerIds[0]] } : {}),
+          } : {}),
+          ...(userHistoryChanged ? { matchingHistory: nextUserMatchingHistory } : {}),
+        });
+      }
+
+      for (const [workerId, item] of latestScheduleByWorker) {
+        const schedule = item.requiredSchedule;
+        if (!schedule) continue;
+        const worker = workers.find((candidate) => candidate.id === workerId);
+        if (worker?.id) {
+          const activeServiceDates = new Set((user.matchingHistory || [])
+            .filter((entry) => entry.workerId === workerId && !entry.serviceEndDate)
+            .map((entry) => entry.serviceStartDate));
+          const nextWorkerHistory = (worker.matchingHistory || []).map((entry) => activeServiceDates.has(entry.serviceStartDate)
+            && !entry.serviceEndDate && scheduleSignature(entry.serviceSchedule) !== scheduleSignature(schedule)
+            ? { ...entry, serviceSchedule: schedule, updatedAt: new Date().toISOString() }
+            : entry);
+          if (nextWorkerHistory.some((entry, index) => entry !== worker.matchingHistory?.[index])) {
+            await updateWorker(worker.id, { matchingHistory: nextWorkerHistory });
+          }
+        }
+        const activeLogs = matchingRecords.filter((record) => record.userId === selectedUserId && record.workerId === workerId && record.type === "매칭" && !record.endDate
+          && scheduleSignature(record.serviceSchedule) !== scheduleSignature(schedule));
+        await Promise.all(activeLogs.map((record) => record.id ? updateMatching(record.id, { serviceSchedule: schedule }) : Promise.resolve()));
+      }
+      if (schedulesChanged || userHistoryChanged) {
+        toast({ title: "현재 서비스 시간 정리 완료", description: "적용일이 가장 최근인 급여변경 일정으로 이용자와 활동지원사 정보를 맞췄습니다." });
+      }
+    })().catch((reconcileError) => {
+      scheduleReconcileKey.current = "";
+      console.error("Salary schedule reconciliation failed:", reconcileError);
+      toast({ title: "현재 서비스 시간을 정리하지 못했습니다.", description: "이용자와 매칭 정보를 확인한 뒤 다시 시도해 주세요.", variant: "destructive" });
+    });
+  }, [documents, documentsLoading, error, loading, matchingError, matchingLoading, matchingRecords, saving, selectedUserId, updateMatching, updateUser, updateWorker, users, workers, workersError, workersLoading]);
 
   useEffect(() => {
     const fitForPrint = () => {
