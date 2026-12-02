@@ -87,7 +87,7 @@ const emptyDraft: Draft = {
 export default function SalaryChanges() {
   const [searchParams] = useSearchParams();
   const { data: usersRaw, update: updateUser, loading, error } = useCollection<ServiceUser>(USERS_COLLECTION);
-  const { data: documentsRaw, add: addDocument, update: updateDocument, loading: documentsLoading } = useCollection<SalaryChangeDocument>(SALARY_CHANGES_COLLECTION);
+  const { data: documentsRaw, add: addDocument, update: updateDocument, remove: removeDocument, loading: documentsLoading } = useCollection<SalaryChangeDocument>(SALARY_CHANGES_COLLECTION);
   const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
   const { data: workersRaw, loading: workersLoading, error: workersError, update: updateWorker } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: matchingRaw, loading: matchingLoading, error: matchingError, update: updateMatching } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
@@ -125,7 +125,8 @@ export default function SalaryChanges() {
     }
     if (!latestScheduleByWorker.size) return;
 
-    const key = `${selectedUserId}:${[...latestScheduleByWorker].map(([workerId, item]) => `${workerId}:${item.id}:${item.effectiveDate}:${scheduleSignature(item.requiredSchedule)}`).join("|")}`;
+    const currentSignature = currentWorkerIds.map((workerId) => `${workerId}:${scheduleSignature(user.assignmentSchedules?.[workerId])}:${scheduleSignature(currentWorkerIds.length === 1 ? user.weeklySchedule : undefined)}`).join("|");
+    const key = `${selectedUserId}:${currentSignature}:${[...latestScheduleByWorker].map(([workerId, item]) => `${workerId}:${item.id}:${item.effectiveDate}:${scheduleSignature(item.requiredSchedule)}`).join("|")}`;
     if (scheduleReconcileKey.current === key) return;
     scheduleReconcileKey.current = key;
 
@@ -455,6 +456,32 @@ export default function SalaryChanges() {
     }
   };
 
+  const deleteDocument = async (documentItem: SalaryChangeDocument & { id: string }) => {
+    if (!window.confirm(`${documentItem.userName || "이용자"}님의 ${documentItem.effectiveDate || "적용일 미등록"} 급여변경사유서를 삭제할까요?\n연결된 급여변경 이력도 함께 정리됩니다.`)) return;
+    setSaving(true);
+    try {
+      const targetUser = users.find((user) => user.id === documentItem.userId);
+      if (targetUser?.id) {
+        await updateUser(targetUser.id, {
+          voucherChangeHistory: (targetUser.voucherChangeHistory || []).filter((item) => item.documentId !== documentItem.id),
+        });
+      }
+      await removeDocument(documentItem.id);
+      if (editingDocumentId === documentItem.id) {
+        setEditingDocumentId(null);
+        setStarted(false);
+        setDraft(emptyDraft);
+        setPendingPrint(null);
+      }
+      toast({ title: "급여변경사유서를 삭제했습니다.", description: "현재 일정은 남은 기록 중 적용일이 가장 최근인 값으로 다시 확인됩니다." });
+    } catch (deleteError) {
+      console.error(deleteError);
+      toast({ title: "삭제하지 못했습니다.", description: "기록을 새로고침한 뒤 다시 시도해 주세요.", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const currentTier = editingDocument ? formatVoucherTier({ voucherTier: editingDocument.previousTier, voucherTierLabel: editingDocument.previousTierLabel, voucherIncomeType: editingDocument.previousIncomeType }) : selectedUser ? formatVoucherTier(selectedUser) : "-";
   const currentHours = editingDocument?.previousHours ?? selectedUser?.voucherHours ?? 0;
   const nextTier = formatVoucherTier({ voucherTier: draft.nextTier, voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "", voucherIncomeType: draft.nextIncomeType }, "직접 입력 구간");
@@ -549,7 +576,7 @@ export default function SalaryChanges() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold">작성 완료된 급여변경사유서 ({filteredDocuments.length}건)</h2>
-            <p className="mt-1 text-xs text-muted-foreground">이용자나 연락처, 적용일, 담당자, 변경 구간으로 검색할 수 있습니다.</p>
+            <p className="mt-1 text-xs text-muted-foreground">이용자나 연락처, 적용일, 담당자, 변경 구간으로 검색하고 각 기록을 수정·삭제할 수 있습니다.</p>
           </div>
           <Input aria-label="완료된 급여변경사유서 검색" className="w-full sm:max-w-xs" placeholder="이용자 이름·적용일 검색" value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} />
         </div>
@@ -564,8 +591,9 @@ export default function SalaryChanges() {
                   <div className="mt-1 text-xs text-muted-foreground">{formatVoucherTier({ voucherTier: item.nextTier, voucherTierLabel: item.nextTierLabel, voucherIncomeType: item.nextIncomeType })} / {item.nextHours || 0}시간 · 담당자 {item.staffName || "미등록"}</div>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => openDocument(item)}>불러오기</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => openDocument(item)}>수정</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => { openDocument(item); setPendingPrint({ id: item.id, request: Date.now() }); }}>인쇄</Button>
+                  <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={() => void deleteDocument(item)}>삭제</Button>
                 </div>
               </div>
             ))}
