@@ -3340,12 +3340,16 @@ const UserManagement = () => {
                       .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)));
                     const latestScheduleByWorker = new Map<string, WeeklySchedule[]>();
                     for (const record of latestActiveLogs) {
-                      if (record.workerId && record.serviceSchedule && !latestScheduleByWorker.has(record.workerId)) {
+                      if (record.workerId && record.serviceSchedule
+                        && !Object.prototype.hasOwnProperty.call(prospectiveSchedules, record.workerId)
+                        && !latestScheduleByWorker.has(record.workerId)) {
                         latestScheduleByWorker.set(record.workerId, record.serviceSchedule);
                       }
                     }
                     for (const entry of latestDetailTarget.matchingHistory || []) {
-                      if (entry.workerId && !entry.serviceEndDate && entry.serviceSchedule && !latestScheduleByWorker.has(entry.workerId)) {
+                      if (entry.workerId && !entry.serviceEndDate && entry.serviceSchedule
+                        && !Object.prototype.hasOwnProperty.call(prospectiveSchedules, entry.workerId)
+                        && !latestScheduleByWorker.has(entry.workerId)) {
                         latestScheduleByWorker.set(entry.workerId, entry.serviceSchedule);
                       }
                     }
