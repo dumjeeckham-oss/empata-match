@@ -401,6 +401,10 @@ export interface SalaryChangeDocument {
   requiredWorkerId?: string;
   requiredWorkerName?: string;
   requiredSchedule?: WeeklySchedule[];
+  /** 적용일이 속한 이용자 계약 회차 */
+  contractPeriodId?: string;
+  contractPeriodStartDate?: string;
+  contractPeriodEndDate?: string | null;
   counselingNotes: string;
   changeReason: string;
   previousSupportTypes: string[];
