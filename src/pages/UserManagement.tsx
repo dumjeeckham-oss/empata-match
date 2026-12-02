@@ -620,6 +620,10 @@ const UserManagement = () => {
       assignedHelperNames: arrays.names,
       assignedHelperPhones: arrays.phones,
       assignmentSchedules: Object.fromEntries(uniqueHelperIds.map((id) => [id, assignmentSchedules[id] || []])),
+      matchingHistory: (form.matchingHistory || []).map((entry) => {
+        const currentSchedule = !entry.serviceEndDate ? assignmentSchedules[entry.workerId] : undefined;
+        return currentSchedule ? { ...entry, serviceSchedule: currentSchedule, updatedAt: new Date().toISOString() } : entry;
+      }),
       txtUSex: form.gender,
       txtUMemostop: form.terminationReason,
       receiptDate: form.receiptDate || new Date().toISOString().slice(0, 10),
@@ -767,6 +771,21 @@ const UserManagement = () => {
     }
     if (savedId) {
       await syncUserToWorkers(savedId, payload, workers, prevHelperIds, updateWorker);
+      const currentEntriesByWorker = new Map<string, DocumentMatchingHistoryEntry>();
+      for (const entry of [...getDocumentMatchingEntries({ ...payload, id: savedId } as ServiceUser & { id: string })]
+        .filter((item) => !item.serviceEndDate && arrays.ids.includes(item.workerId))
+        .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)))) {
+        if (!currentEntriesByWorker.has(entry.workerId)) currentEntriesByWorker.set(entry.workerId, entry);
+      }
+      const matchingScheduleUpdates = [...currentEntriesByWorker.entries()].flatMap(([workerId, entry]) => {
+        const serviceSchedule = payload.assignmentSchedules?.[workerId];
+        if (!serviceSchedule) return [];
+        const candidates = matchingLogs.filter((record) => record.userId === savedId && record.workerId === workerId && record.type === "매칭" && !record.endDate);
+        const startDateMatches = candidates.filter((record) => record.date === entry.serviceStartDate);
+        const targets = startDateMatches.length ? startDateMatches : [...candidates].sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date))).slice(0, 1);
+        return targets.filter((record) => record.id).map((record) => updateMatchingHistory(record.id!, { serviceSchedule }));
+      });
+      await Promise.all(matchingScheduleUpdates);
       if (isActiveAssignment) {
         for (const workerId of arrays.ids) {
           const worker = workers.find((item) => item.id === workerId);
