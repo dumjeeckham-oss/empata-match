@@ -124,6 +124,14 @@ type Draft = {
   previousTierLabel: string;
   previousIncomeType: string;
   previousHours: number;
+  previousProvinceAdditionalHours: number;
+  nextProvinceAdditionalHours: number;
+  previousProvinceAdditionalName: string;
+  nextProvinceAdditionalName: string;
+  previousCityAdditionalHours: number;
+  nextCityAdditionalHours: number;
+  previousCityAdditionalName: string;
+  nextCityAdditionalName: string;
   nextTier: number;
   nextTierLabel: string;
   nextIncomeType: string;
@@ -147,6 +155,14 @@ const emptyDraft: Draft = {
   previousTierLabel: "",
   previousIncomeType: "",
   previousHours: VOUCHER_HOURS[1],
+  previousProvinceAdditionalHours: 0,
+  nextProvinceAdditionalHours: 0,
+  previousProvinceAdditionalName: "",
+  nextProvinceAdditionalName: "",
+  previousCityAdditionalHours: 0,
+  nextCityAdditionalHours: 0,
+  previousCityAdditionalName: "",
+  nextCityAdditionalName: "",
   nextTier: 1,
   nextTierLabel: "",
   nextIncomeType: "",
@@ -208,7 +224,7 @@ export default function SalaryChanges() {
       if (workerId && !latestScheduleByWorker.has(workerId)) latestScheduleByWorker.set(workerId, item);
     }
     const currentSignature = currentWorkerIds.map((workerId) => `${workerId}:${scheduleSignature(user.assignmentSchedules?.[workerId])}:${scheduleSignature(currentWorkerIds.length === 1 ? user.weeklySchedule : undefined)}`).join("|");
-    const voucherSignature = latestVoucherDocument ? `${latestVoucherDocument.id}:${latestVoucherDocument.effectiveDate}:${latestVoucherDocument.nextTier}:${latestVoucherDocument.nextIncomeType}:${latestVoucherDocument.nextHours}:${latestVoucherDocument.nextSupportTypes.join(",")}` : "";
+    const voucherSignature = latestVoucherDocument ? `${latestVoucherDocument.id}:${latestVoucherDocument.effectiveDate}:${latestVoucherDocument.nextTier}:${latestVoucherDocument.nextIncomeType}:${latestVoucherDocument.nextHours}:${latestVoucherDocument.nextProvinceAdditionalName}:${latestVoucherDocument.nextProvinceAdditionalHours}:${latestVoucherDocument.nextCityAdditionalName}:${latestVoucherDocument.nextCityAdditionalHours}:${latestVoucherDocument.nextSupportTypes.join(",")}` : "";
     const key = `${selectedUserId}:${currentContractPeriod.id}:${currentSignature}:${voucherSignature}:${[...latestScheduleByWorker].map(([workerId, item]) => `${workerId}:${item.id}:${item.effectiveDate}:${scheduleSignature(item.requiredSchedule)}`).join("|")}`;
     if (scheduleReconcileKey.current === key) return;
     scheduleReconcileKey.current = key;
@@ -235,6 +251,10 @@ export default function SalaryChanges() {
         || (user.voucherTierLabel || "") !== (latestVoucherDocument.nextTier === 0 ? latestVoucherDocument.nextTierLabel || "" : "")
         || (user.voucherIncomeType || "") !== (latestVoucherDocument.nextIncomeType || "")
         || Number(user.voucherHours || 0) !== Number(latestVoucherDocument.nextHours || 0)
+        || (latestVoucherDocument.nextProvinceAdditionalHours != null && Number(user.provinceAdditionalHours || 0) !== Number(latestVoucherDocument.nextProvinceAdditionalHours))
+        || (latestVoucherDocument.nextProvinceAdditionalName != null && (user.provinceAdditionalName || "") !== latestVoucherDocument.nextProvinceAdditionalName)
+        || (latestVoucherDocument.nextCityAdditionalHours != null && Number(user.cityAdditionalHours || 0) !== Number(latestVoucherDocument.nextCityAdditionalHours))
+        || (latestVoucherDocument.nextCityAdditionalName != null && (user.cityAdditionalName || "") !== latestVoucherDocument.nextCityAdditionalName)
         || JSON.stringify([...(user.supportTypes || [])].sort()) !== JSON.stringify([...(latestVoucherDocument.nextSupportTypes || [])].sort())
       ));
       if (schedulesChanged || userHistoryChanged || voucherChanged) {
@@ -249,6 +269,13 @@ export default function SalaryChanges() {
             voucherTierLabel: latestVoucherDocument.nextTier === 0 ? latestVoucherDocument.nextTierLabel || "" : "",
             voucherIncomeType: latestVoucherDocument.nextIncomeType || "",
             voucherHours: latestVoucherDocument.nextHours,
+            ...(latestVoucherDocument.nextProvinceAdditionalHours != null || latestVoucherDocument.nextCityAdditionalHours != null ? {
+              provinceAdditionalHours: Number(latestVoucherDocument.nextProvinceAdditionalHours || 0),
+              provinceAdditionalName: latestVoucherDocument.nextProvinceAdditionalName || "",
+              cityAdditionalHours: Number(latestVoucherDocument.nextCityAdditionalHours || 0),
+              cityAdditionalName: latestVoucherDocument.nextCityAdditionalName || "",
+              additionalHours: Number(latestVoucherDocument.nextProvinceAdditionalHours || 0) + Number(latestVoucherDocument.nextCityAdditionalHours || 0),
+            } : {}),
             supportTypes: latestVoucherDocument.nextSupportTypes || [],
           } : {}),
         });
@@ -345,6 +372,14 @@ export default function SalaryChanges() {
       nextTierLabel: selectedUser.voucherTierLabel || "",
       nextIncomeType: selectedUser.voucherIncomeType || "",
       nextHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
+      previousProvinceAdditionalHours: Number(selectedUser.provinceAdditionalHours ?? 0),
+      nextProvinceAdditionalHours: Number(selectedUser.provinceAdditionalHours ?? 0),
+      previousProvinceAdditionalName: selectedUser.provinceAdditionalName || "",
+      nextProvinceAdditionalName: selectedUser.provinceAdditionalName || "",
+      previousCityAdditionalHours: Number(selectedUser.cityAdditionalHours ?? 0),
+      nextCityAdditionalHours: Number(selectedUser.cityAdditionalHours ?? 0),
+      previousCityAdditionalName: selectedUser.cityAdditionalName || "",
+      nextCityAdditionalName: selectedUser.cityAdditionalName || "",
       nextSupportTypes: (selectedUser.supportTypes || []).filter((type) => type !== "목욕"),
       currentSupportDetail: (selectedUser.supportTypes || []).join("\n"),
       staffId: "",
@@ -368,6 +403,14 @@ export default function SalaryChanges() {
       previousTierLabel: documentItem.previousTierLabel || "",
       previousIncomeType: documentItem.previousIncomeType || "",
       previousHours: documentItem.previousHours,
+      previousProvinceAdditionalHours: Number(documentItem.previousProvinceAdditionalHours ?? users.find((user) => user.id === documentItem.userId)?.provinceAdditionalHours ?? 0),
+      nextProvinceAdditionalHours: Number(documentItem.nextProvinceAdditionalHours ?? users.find((user) => user.id === documentItem.userId)?.provinceAdditionalHours ?? 0),
+      previousProvinceAdditionalName: documentItem.previousProvinceAdditionalName ?? users.find((user) => user.id === documentItem.userId)?.provinceAdditionalName ?? "",
+      nextProvinceAdditionalName: documentItem.nextProvinceAdditionalName ?? users.find((user) => user.id === documentItem.userId)?.provinceAdditionalName ?? "",
+      previousCityAdditionalHours: Number(documentItem.previousCityAdditionalHours ?? users.find((user) => user.id === documentItem.userId)?.cityAdditionalHours ?? 0),
+      nextCityAdditionalHours: Number(documentItem.nextCityAdditionalHours ?? users.find((user) => user.id === documentItem.userId)?.cityAdditionalHours ?? 0),
+      previousCityAdditionalName: documentItem.previousCityAdditionalName ?? users.find((user) => user.id === documentItem.userId)?.cityAdditionalName ?? "",
+      nextCityAdditionalName: documentItem.nextCityAdditionalName ?? users.find((user) => user.id === documentItem.userId)?.cityAdditionalName ?? "",
       nextTier: documentItem.nextTier,
       nextTierLabel: documentItem.nextTierLabel || "",
       nextIncomeType: documentItem.nextIncomeType ?? users.find((user) => user.id === documentItem.userId)?.voucherIncomeType ?? "",
@@ -466,6 +509,14 @@ export default function SalaryChanges() {
         previousTierLabel,
         previousIncomeType,
         previousHours,
+        previousProvinceAdditionalHours: draft.previousProvinceAdditionalHours,
+        nextProvinceAdditionalHours: draft.nextProvinceAdditionalHours,
+        previousProvinceAdditionalName: draft.previousProvinceAdditionalName,
+        nextProvinceAdditionalName: draft.nextProvinceAdditionalName,
+        previousCityAdditionalHours: draft.previousCityAdditionalHours,
+        nextCityAdditionalHours: draft.nextCityAdditionalHours,
+        previousCityAdditionalName: draft.previousCityAdditionalName,
+        nextCityAdditionalName: draft.nextCityAdditionalName,
         nextTier: draft.nextTier,
         nextTierLabel: draft.nextTierLabel || "",
         nextIncomeType: draft.nextIncomeType,
@@ -518,6 +569,14 @@ export default function SalaryChanges() {
         previousTierLabel,
         previousIncomeType,
         previousHours,
+        previousProvinceAdditionalHours: draft.previousProvinceAdditionalHours,
+        nextProvinceAdditionalHours: draft.nextProvinceAdditionalHours,
+        previousProvinceAdditionalName: draft.previousProvinceAdditionalName,
+        nextProvinceAdditionalName: draft.nextProvinceAdditionalName,
+        previousCityAdditionalHours: draft.previousCityAdditionalHours,
+        nextCityAdditionalHours: draft.nextCityAdditionalHours,
+        previousCityAdditionalName: draft.previousCityAdditionalName,
+        nextCityAdditionalName: draft.nextCityAdditionalName,
         nextTier: draft.nextTier,
         nextTierLabel: draft.nextTierLabel || "",
         nextIncomeType: draft.nextIncomeType,
@@ -541,6 +600,13 @@ export default function SalaryChanges() {
           voucherTierLabel: latestCurrentVoucherDocument.nextTier === 0 ? latestCurrentVoucherDocument.nextTierLabel || "" : "",
           voucherIncomeType: latestCurrentVoucherDocument.nextIncomeType || "",
           voucherHours: latestCurrentVoucherDocument.nextHours,
+          ...(latestCurrentVoucherDocument.nextProvinceAdditionalHours != null || latestCurrentVoucherDocument.nextCityAdditionalHours != null ? {
+            provinceAdditionalHours: Number(latestCurrentVoucherDocument.nextProvinceAdditionalHours || 0),
+            provinceAdditionalName: latestCurrentVoucherDocument.nextProvinceAdditionalName || "",
+            cityAdditionalHours: Number(latestCurrentVoucherDocument.nextCityAdditionalHours || 0),
+            cityAdditionalName: latestCurrentVoucherDocument.nextCityAdditionalName || "",
+            additionalHours: Number(latestCurrentVoucherDocument.nextProvinceAdditionalHours || 0) + Number(latestCurrentVoucherDocument.nextCityAdditionalHours || 0),
+          } : {}),
           supportTypes: latestCurrentVoucherDocument.nextSupportTypes || [],
         } : {}),
         ...(latestScheduleByWorker.size ? {
@@ -643,6 +709,14 @@ export default function SalaryChanges() {
             <div><Label>변경 후 소득구간</Label><Select value={VOUCHER_INCOME_TYPES.find((item) => item === draft.nextIncomeType || item[0] === draft.nextIncomeType) || "none"} onValueChange={(value) => setDraft((item) => ({ ...item, nextIncomeType: value === "none" ? "" : value }))}><SelectTrigger aria-label="변경 후 소득구간"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>변경 후 시간</Label><Input type="number" min={0} value={draft.nextHours} onChange={(event) => setDraft((item) => ({ ...item, nextHours: Number(event.target.value) || 0 }))} /></div>
             {draft.nextTier === 0 && <div><Label>구간명</Label><Input value={draft.nextTierLabel} onChange={(event) => setDraft((item) => ({ ...item, nextTierLabel: event.target.value }))} /></div>}
+            <div><Label>변경 전 시도 추가지원 (시간)</Label><Input aria-label="변경 전 시도 추가지원 시간" type="number" min={0} value={draft.previousProvinceAdditionalHours} onChange={(event) => setDraft((item) => ({ ...item, previousProvinceAdditionalHours: Number(event.target.value) || 0 }))} /></div>
+            <div><Label>변경 후 시도 추가지원 (시간)</Label><Input aria-label="변경 후 시도 추가지원 시간" type="number" min={0} value={draft.nextProvinceAdditionalHours} onChange={(event) => setDraft((item) => ({ ...item, nextProvinceAdditionalHours: Number(event.target.value) || 0 }))} /></div>
+            <div><Label>변경 전 시군구 추가지원 (시간)</Label><Input aria-label="변경 전 시군구 추가지원 시간" type="number" min={0} value={draft.previousCityAdditionalHours} onChange={(event) => setDraft((item) => ({ ...item, previousCityAdditionalHours: Number(event.target.value) || 0 }))} /></div>
+            <div><Label>변경 후 시군구 추가지원 (시간)</Label><Input aria-label="변경 후 시군구 추가지원 시간" type="number" min={0} value={draft.nextCityAdditionalHours} onChange={(event) => setDraft((item) => ({ ...item, nextCityAdditionalHours: Number(event.target.value) || 0 }))} /></div>
+            <div><Label>변경 전 시도 추가지원 명칭</Label><Input aria-label="변경 전 시도 추가지원 명칭" value={draft.previousProvinceAdditionalName} onChange={(event) => setDraft((item) => ({ ...item, previousProvinceAdditionalName: event.target.value }))} /></div>
+            <div><Label>변경 후 시도 추가지원 명칭</Label><Input aria-label="변경 후 시도 추가지원 명칭" value={draft.nextProvinceAdditionalName} onChange={(event) => setDraft((item) => ({ ...item, nextProvinceAdditionalName: event.target.value }))} /></div>
+            <div><Label>변경 전 시군구 추가지원 명칭</Label><Input aria-label="변경 전 시군구 추가지원 명칭" value={draft.previousCityAdditionalName} onChange={(event) => setDraft((item) => ({ ...item, previousCityAdditionalName: event.target.value }))} /></div>
+            <div><Label>변경 후 시군구 추가지원 명칭</Label><Input aria-label="변경 후 시군구 추가지원 명칭" value={draft.nextCityAdditionalName} onChange={(event) => setDraft((item) => ({ ...item, nextCityAdditionalName: event.target.value }))} /></div>
             <div>
               <Label>급여변경 적용일</Label>
               <Input id="salary-effective-date" type="date" value={draft.effectiveDate} onChange={(event) => {
@@ -690,7 +764,19 @@ export default function SalaryChanges() {
                     const previousHours = previousDoc?.nextHours ?? sameDateVoucherHistory?.previousHours ?? previousVoucherHistory?.nextHours
                       ?? (editingSamePeriod ? editingDocument?.previousHours : undefined)
                       ?? (isCurrentPeriod ? Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0) : nextDoc?.previousHours ?? nextVoucherHistory?.previousHours ?? 0);
-                    return { ...item, effectiveDate, requiredWorkerId: workerId, requiredSchedule, currentSupportDetail, previousTier, previousTierLabel: previousTierLabel || "", previousIncomeType: previousIncomeType || "", previousHours };
+                    const previousProvinceAdditionalHours = previousDoc?.nextProvinceAdditionalHours ?? sameDateVoucherHistory?.previousProvinceAdditionalHours ?? previousVoucherHistory?.nextProvinceAdditionalHours
+                      ?? (editingSamePeriod ? editingDocument?.previousProvinceAdditionalHours : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.provinceAdditionalHours ?? 0 : nextDoc?.previousProvinceAdditionalHours ?? nextVoucherHistory?.previousProvinceAdditionalHours ?? 0);
+                    const previousCityAdditionalHours = previousDoc?.nextCityAdditionalHours ?? sameDateVoucherHistory?.previousCityAdditionalHours ?? previousVoucherHistory?.nextCityAdditionalHours
+                      ?? (editingSamePeriod ? editingDocument?.previousCityAdditionalHours : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.cityAdditionalHours ?? 0 : nextDoc?.previousCityAdditionalHours ?? nextVoucherHistory?.previousCityAdditionalHours ?? 0);
+                    const previousProvinceAdditionalName = previousDoc?.nextProvinceAdditionalName ?? sameDateVoucherHistory?.previousProvinceAdditionalName ?? previousVoucherHistory?.nextProvinceAdditionalName
+                      ?? (editingSamePeriod ? editingDocument?.previousProvinceAdditionalName : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.provinceAdditionalName || "" : nextDoc?.previousProvinceAdditionalName ?? nextVoucherHistory?.previousProvinceAdditionalName ?? "");
+                    const previousCityAdditionalName = previousDoc?.nextCityAdditionalName ?? sameDateVoucherHistory?.previousCityAdditionalName ?? previousVoucherHistory?.nextCityAdditionalName
+                      ?? (editingSamePeriod ? editingDocument?.previousCityAdditionalName : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.cityAdditionalName || "" : nextDoc?.previousCityAdditionalName ?? nextVoucherHistory?.previousCityAdditionalName ?? "");
+                    return { ...item, effectiveDate, requiredWorkerId: workerId, requiredSchedule, currentSupportDetail, previousTier, previousTierLabel: previousTierLabel || "", previousIncomeType: previousIncomeType || "", previousHours, previousProvinceAdditionalHours: Number(previousProvinceAdditionalHours), nextProvinceAdditionalHours: item.nextProvinceAdditionalHours ?? Number(previousProvinceAdditionalHours), previousProvinceAdditionalName, nextProvinceAdditionalName: item.nextProvinceAdditionalName || previousProvinceAdditionalName, previousCityAdditionalHours: Number(previousCityAdditionalHours), nextCityAdditionalHours: item.nextCityAdditionalHours ?? Number(previousCityAdditionalHours), previousCityAdditionalName, nextCityAdditionalName: item.nextCityAdditionalName || previousCityAdditionalName };
                 });
               }} />
               <p className="mt-1 text-xs text-muted-foreground">{draftContractPeriod ? `적용 계약기간: ${draftContractPeriod.startDate} ~ ${draftContractPeriod.endDate || "현재"}. 과거 계약 기록은 현재 계약 정보에 반영되지 않습니다.` : "적용일에 해당하는 계약기간을 찾지 못했습니다. 현재 계약 정보는 변경되지 않습니다."}</p>
@@ -737,7 +823,7 @@ export default function SalaryChanges() {
                 <tr><th className="w-20 border border-black p-2" rowSpan={3}>이용자<br/>기본정보</th><th className="border border-black p-2">성명</th><td className="border border-black p-2">{selectedUser.name}</td><th className="border border-black p-2">생년월일</th><td className="border border-black p-2">{selectedUser.birthDate || "-"}</td><th className="border border-black p-2">성별</th><td className="border border-black p-2">{selectedUser.gender}</td></tr>
                 <tr><th className="border border-black p-2">연락처</th><td className="border border-black p-2">{selectedUser.phone}</td><th className="border border-black p-2">장애유형</th><td className="border border-black p-2">{[selectedUser.disabilityType, selectedUser.secondaryDisabilityType].filter(Boolean).join(" / ")}</td><th className="border border-black p-2">장애정도</th><td className="border border-black p-2">{selectedUser.disabilityDegree || "-"}</td></tr>
                 <tr><th className="border border-black p-2">주소</th><td className="border border-black p-2" colSpan={5}>{selectedUser.address || "-"}</td></tr>
-                <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTierForDraft} / {currentHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간</td></tr>
+                <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTierForDraft} / {currentHours}시간<br/>{draft.previousProvinceAdditionalName || "시도 추가지원"} {draft.previousProvinceAdditionalHours}시간 · {draft.previousCityAdditionalName || "시군구 추가지원"} {draft.previousCityAdditionalHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간<br/>{draft.nextProvinceAdditionalName || "시도 추가지원"} {draft.nextProvinceAdditionalHours}시간 · {draft.nextCityAdditionalName || "시군구 추가지원"} {draft.nextCityAdditionalHours}시간</td></tr>
                 <tr><th className="border border-black p-2">필요 요일<br/>및 시간</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.requiredWorkerId ? `${workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "활동지원사"}\n${formatServiceScheduleOverview(draft.requiredSchedule)}` : "-"}</td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
@@ -770,7 +856,7 @@ export default function SalaryChanges() {
               <div key={item.id} className={`flex flex-col gap-2 border-l-4 p-3 text-sm md:flex-row md:items-center md:justify-between ${editingDocumentId === item.id ? "border-primary bg-primary/5" : "border-muted-foreground/30"}`}>
                 <div>
                   <div className="font-medium">{item.userName || "이용자 이름 없음"} · {item.effectiveDate || "적용일 미등록"}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">{formatVoucherTier({ voucherTier: item.nextTier, voucherTierLabel: item.nextTierLabel, voucherIncomeType: item.nextIncomeType })} / {item.nextHours || 0}시간 · 담당자 {item.staffName || "미등록"}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{formatVoucherTier({ voucherTier: item.nextTier, voucherTierLabel: item.nextTierLabel, voucherIncomeType: item.nextIncomeType })} / {item.nextHours || 0}시간 · 시도 추가지원 {item.nextProvinceAdditionalHours ?? "미등록"}시간 · 시군구 추가지원 {item.nextCityAdditionalHours ?? "미등록"}시간 · 담당자 {item.staffName || "미등록"}</div>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => openDocument(item)}>수정</Button>

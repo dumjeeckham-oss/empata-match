@@ -850,6 +850,7 @@ const WorkerManagement = () => {
       title = `${currentYear}년 근무중 건강검진 미검진자 명단 (총 ${rows.length}명)`;
     } else if (kind === "joined") {
       rows = displayWorkers
+        .filter((worker) => effectiveWorkerStatus(worker) === "근무중")
         .filter((worker) => isWithinRecentMonths(worker.serviceStartDate))
         .map((worker) => makeWorkerRow(worker, worker.serviceStartDate || "미등록", worker.phone || "연락처 없음"));
       title = `최근 3개월 입사자 명단 (총 ${rows.length}명)`;
@@ -1017,7 +1018,7 @@ const WorkerManagement = () => {
   const waitingCount = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "대기").length;
 
   const workerSummary = useMemo(() => {
-    const recentJoined = displayWorkers.filter((w) => isWithinRecentMonths(w.serviceStartDate)).length;
+    const recentJoined = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "근무중" && isWithinRecentMonths(w.serviceStartDate)).length;
     const recentResigned = displayWorkers.filter((w) => isWithinRecentMonths(w.retirementDate || w.resignationDate)).length;
     const waiting = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "대기").length;
     const working = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "근무중").length;

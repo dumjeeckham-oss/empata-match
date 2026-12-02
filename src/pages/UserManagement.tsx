@@ -104,7 +104,7 @@ function effectiveUserStatus(user: ServiceUser): string {
 const emptyUser: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
   weeklySchedule: [],
 
-  name: "", age: 0, gender: "남성", phone: "", residentNumber: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherIncomeType: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
+  name: "", age: 0, gender: "남성", phone: "", residentNumber: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherIncomeType: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, provinceAdditionalName: "", cityAdditionalHours: 0, cityAdditionalName: "",
   requiredDays: "", requiredHours: "", supportTypes: [], environmentTags: [],
   familyMembers: "", address: "", preferredWorkerTraits: "", notes: "",
   contractStatus: "대기", serviceStartDate: "", resignationDate: "", guardianName: "", guardianRelation: "", guardianPhone: "",
@@ -2123,7 +2123,9 @@ const UserManagement = () => {
                     )}
                   </div>
                   <div>
-                    <Label>시도 추가지원 시간 (직접 입력)</Label>
+                    <Label>시도 추가지원 명칭</Label>
+                    <Input aria-label="시도 추가지원 명칭" value={form.provinceAdditionalName || ""} onChange={(e) => setForm((f) => ({ ...f, provinceAdditionalName: e.target.value }))} placeholder="예: 시도 추가지원" />
+                    <Label className="mt-2 block">시도 추가지원 시간 (직접 입력)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -2133,7 +2135,9 @@ const UserManagement = () => {
                     />
                   </div>
                   <div>
-                    <Label>시군구 추가지원 시간 (직접 입력)</Label>
+                    <Label>시군구 추가지원 명칭</Label>
+                    <Input aria-label="시군구 추가지원 명칭" value={form.cityAdditionalName || ""} onChange={(e) => setForm((f) => ({ ...f, cityAdditionalName: e.target.value }))} placeholder="예: 시군구 추가지원" />
+                    <Label className="mt-2 block">시군구 추가지원 시간 (직접 입력)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -2603,7 +2607,7 @@ const UserManagement = () => {
                 <div className="max-h-64 w-full space-y-1 overflow-y-auto py-2 pr-1">
                   {summaryModal.rows.map((row) => (
                     <button key={row.id} type="button" title={[row.name, row.note].filter(Boolean).join(" · ")} onClick={() => openSummaryUser(row.userId)} className="flex w-full items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2 text-left text-sm transition hover:bg-muted">
-                      <span className="min-w-0 truncate font-medium">{row.name}{summaryModal.kind === "contracts" && row.note ? ` · ${row.note}` : ""}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-2"><span className="truncate font-medium">{row.name}</span>{summaryModal.kind === "contracts" && row.note && <span className="max-w-full truncate rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">담당 {row.note}</span>}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">{row.dateLabel ? `${row.dateLabel} ` : ""}{row.date}</span>
                     </button>
                   ))}

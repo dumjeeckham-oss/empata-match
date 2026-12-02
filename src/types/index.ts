@@ -97,8 +97,10 @@ export interface ServiceUser {
   additionalHours?: number;
   /** 시도 추가시간 */
   provinceAdditionalHours?: number;
+  provinceAdditionalName?: string;
   /** 시군구 추가시간 */
   cityAdditionalHours?: number;
+  cityAdditionalName?: string;
   /** 기관 매칭이 아니라 이용자·활동지원사가 이미 매칭된 상태로 계약한 경우 */
   isPreMatched?: boolean;
   requiredDays: string;
@@ -370,6 +372,14 @@ export interface VoucherChangeHistoryEntry {
   previousTierLabel?: string;
   previousIncomeType?: string;
   previousHours: number;
+  previousProvinceAdditionalHours?: number;
+  nextProvinceAdditionalHours?: number;
+  previousProvinceAdditionalName?: string;
+  nextProvinceAdditionalName?: string;
+  previousCityAdditionalHours?: number;
+  nextCityAdditionalHours?: number;
+  previousCityAdditionalName?: string;
+  nextCityAdditionalName?: string;
   nextTier: number;
   nextTierLabel?: string;
   nextIncomeType?: string;
@@ -393,6 +403,14 @@ export interface SalaryChangeDocument {
   previousTierLabel?: string;
   previousIncomeType?: string;
   previousHours: number;
+  previousProvinceAdditionalHours?: number;
+  nextProvinceAdditionalHours?: number;
+  previousProvinceAdditionalName?: string;
+  nextProvinceAdditionalName?: string;
+  previousCityAdditionalHours?: number;
+  nextCityAdditionalHours?: number;
+  previousCityAdditionalName?: string;
+  nextCityAdditionalName?: string;
   nextTier: number;
   nextTierLabel?: string;
   nextIncomeType?: string;
