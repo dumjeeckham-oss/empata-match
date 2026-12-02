@@ -98,6 +98,20 @@ function getPreviousSalaryDocument(
     .sort(latestFirst)[0];
 }
 
+function getVoucherHistoryForContractPeriod(
+  user: ServiceUser,
+  documents: (SalaryChangeDocument & { id?: string })[],
+  period: ContractHistoryEntry | undefined,
+): VoucherChangeHistoryEntry[] {
+  if (!period?.id) return [];
+  return (user.voucherChangeHistory || []).filter((entry) => {
+    const linkedDocument = documents.find((documentItem) => documentItem.id === entry.documentId);
+    return linkedDocument
+      ? getDocumentContractPeriodId(linkedDocument, user) === period.id
+      : getContractPeriodForDate(user, entry.changeDate)?.id === period.id;
+  });
+}
+
 function scheduleSignature(schedule: WeeklySchedule[] | undefined): string {
   const dayOrder: WeeklySchedule["day"][] = ["월", "화", "수", "목", "금", "토", "일"];
   return JSON.stringify([...(schedule || [])]
@@ -106,6 +120,10 @@ function scheduleSignature(schedule: WeeklySchedule[] | undefined): string {
 }
 
 type Draft = {
+  previousTier: number;
+  previousTierLabel: string;
+  previousIncomeType: string;
+  previousHours: number;
   nextTier: number;
   nextTierLabel: string;
   nextIncomeType: string;
@@ -125,6 +143,10 @@ type Draft = {
 };
 
 const emptyDraft: Draft = {
+  previousTier: 1,
+  previousTierLabel: "",
+  previousIncomeType: "",
+  previousHours: VOUCHER_HOURS[1],
   nextTier: 1,
   nextTierLabel: "",
   nextIncomeType: "",
@@ -301,10 +323,6 @@ export default function SalaryChanges() {
   const eligibleWorkerIds = selectedUser ? getWorkerIdsForServiceDate(selectedUser, draft.effectiveDate) : [];
   const editingDocument = documents.find((item) => item.id === editingDocumentId);
   const draftContractPeriod = selectedUser ? getContractPeriodForDate(selectedUser, draft.effectiveDate) : undefined;
-  const previousDocumentForDraft = selectedUser ? getPreviousSalaryDocument(documents, selectedUser, draftContractPeriod, draft.effectiveDate, editingDocumentId) : undefined;
-  const nextDocumentForDraft = selectedUser && draftContractPeriod?.id ? documents
-    .filter((item) => item.userId === selectedUser.id && item.id !== editingDocumentId && getDocumentContractPeriodId(item, selectedUser) === draftContractPeriod.id && item.effectiveDate > draft.effectiveDate)
-    .sort((a, b) => String(a.effectiveDate || "").localeCompare(String(b.effectiveDate || "")))[0] : undefined;
   const query = documentSearch.trim().toLocaleLowerCase();
   const filteredDocuments = [...documents]
     .filter((item) => !query || [item.userName, item.userPhone, item.effectiveDate, item.staffName, item.nextTier, item.nextTierLabel, item.nextIncomeType]
@@ -319,6 +337,10 @@ export default function SalaryChanges() {
     if (!window.confirm("급여변경 사유서를 작성하시겠습니까?")) return;
     setDraft({
       ...emptyDraft,
+      previousTier: selectedUser.voucherTier,
+      previousTierLabel: selectedUser.voucherTierLabel || "",
+      previousIncomeType: selectedUser.voucherIncomeType || "",
+      previousHours: Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0),
       nextTier: selectedUser.voucherTier,
       nextTierLabel: selectedUser.voucherTierLabel || "",
       nextIncomeType: selectedUser.voucherIncomeType || "",
@@ -342,6 +364,10 @@ export default function SalaryChanges() {
   const openDocument = (documentItem: SalaryChangeDocument & { id: string }) => {
     setSelectedUserId(documentItem.userId);
     setDraft({
+      previousTier: documentItem.previousTier,
+      previousTierLabel: documentItem.previousTierLabel || "",
+      previousIncomeType: documentItem.previousIncomeType || "",
+      previousHours: documentItem.previousHours,
       nextTier: documentItem.nextTier,
       nextTierLabel: documentItem.nextTierLabel || "",
       nextIncomeType: documentItem.nextIncomeType ?? users.find((user) => user.id === documentItem.userId)?.voucherIncomeType ?? "",
@@ -420,12 +446,12 @@ export default function SalaryChanges() {
         .filter((item) => item.userId === selectedUser.id && item.id !== editingDocumentId && getDocumentContractPeriodId(item, selectedUser) === targetContractPeriod.id && item.effectiveDate > draft.effectiveDate)
         .sort((a, b) => String(a.effectiveDate || "").localeCompare(String(b.effectiveDate || "")))[0] : undefined;
       const canUseCurrentValuesAsPrevious = Boolean(targetContractPeriod?.id && targetContractPeriod.id === currentContractPeriod?.id);
-      const previousTier = previousSalaryDocument?.nextTier ?? editingDocument?.previousTier ?? (canUseCurrentValuesAsPrevious ? selectedUser.voucherTier : laterSalaryDocument?.previousTier ?? 0);
-      const previousTierLabel = previousSalaryDocument?.nextTierLabel ?? editingDocument?.previousTierLabel ?? (canUseCurrentValuesAsPrevious ? selectedUser.voucherTierLabel || "" : laterSalaryDocument?.previousTierLabel || "이력 미등록");
-      const previousIncomeType = previousSalaryDocument?.nextIncomeType ?? editingDocument?.previousIncomeType ?? (canUseCurrentValuesAsPrevious ? selectedUser.voucherIncomeType || "" : laterSalaryDocument?.previousIncomeType || "");
-      const previousHours = previousSalaryDocument?.nextHours ?? editingDocument?.previousHours ?? (canUseCurrentValuesAsPrevious ? Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0) : laterSalaryDocument?.previousHours ?? 0);
+      const previousTier = draft.previousTier;
+      const previousTierLabel = draft.previousTierLabel;
+      const previousIncomeType = draft.previousIncomeType;
+      const previousHours = draft.previousHours;
       const previousSupportTypes = previousSalaryDocument?.nextSupportTypes ?? editingDocument?.previousSupportTypes ?? (canUseCurrentValuesAsPrevious ? selectedUser.supportTypes || [] : laterSalaryDocument?.previousSupportTypes || []);
-      const previousSupportDetail = previousSalaryDocument?.nextSupportDetail ?? editingDocument?.previousSupportDetail ?? (canUseCurrentValuesAsPrevious ? (selectedUser.supportTypes || []).join("\n") : "");
+      const previousSupportDetail = draft.currentSupportDetail;
       const payload: SalaryChangeDocument = {
         userId: selectedUser.id,
         userName: selectedUser.name,
@@ -581,15 +607,8 @@ export default function SalaryChanges() {
     }
   };
 
-  const currentContractPeriod = selectedUser ? getCurrentContractPeriod(selectedUser) : undefined;
-  const draftIsCurrentContract = Boolean(draftContractPeriod?.id && draftContractPeriod.id === currentContractPeriod?.id);
-  const previousTierForDraft = previousDocumentForDraft?.nextTier ?? editingDocument?.previousTier ?? (draftIsCurrentContract ? selectedUser?.voucherTier ?? 0 : nextDocumentForDraft?.previousTier ?? 0);
-  const previousTierLabelForDraft = previousDocumentForDraft?.nextTierLabel ?? editingDocument?.previousTierLabel ?? (draftIsCurrentContract ? selectedUser?.voucherTierLabel || "" : nextDocumentForDraft?.previousTierLabel || "이력 미등록");
-  const previousIncomeTypeForDraft = previousDocumentForDraft?.nextIncomeType ?? editingDocument?.previousIncomeType ?? (draftIsCurrentContract ? selectedUser?.voucherIncomeType || "" : nextDocumentForDraft?.previousIncomeType || "");
-  const currentTierForDraft = editingDocument || previousDocumentForDraft || draftIsCurrentContract || nextDocumentForDraft
-    ? formatVoucherTier({ voucherTier: previousTierForDraft, voucherTierLabel: previousTierLabelForDraft, voucherIncomeType: previousIncomeTypeForDraft }, "이력 미등록")
-    : "이력 미등록";
-  const currentHours = previousDocumentForDraft?.nextHours ?? editingDocument?.previousHours ?? (draftIsCurrentContract ? selectedUser?.voucherHours ?? 0 : nextDocumentForDraft?.previousHours ?? 0);
+  const currentTierForDraft = formatVoucherTier({ voucherTier: draft.previousTier, voucherTierLabel: draft.previousTierLabel, voucherIncomeType: draft.previousIncomeType }, "이력 미등록");
+  const currentHours = draft.previousHours;
   const nextTier = formatVoucherTier({ voucherTier: draft.nextTier, voucherTierLabel: draft.nextTier === 0 ? draft.nextTierLabel : "", voucherIncomeType: draft.nextIncomeType }, "직접 입력 구간");
 
   return (
@@ -615,6 +634,11 @@ export default function SalaryChanges() {
       ) : (
         <>
           <div className="no-print grid gap-4 rounded-lg border bg-card p-4 md:grid-cols-2">
+            <p className="text-xs text-muted-foreground md:col-span-2">과거 계약의 변경 전 구간·시간 기록이 없으면 실제 당시 값으로 직접 지정하세요. 예: 15구간에서 14구간으로 변경.</p>
+            <div><Label>변경 전 구간</Label><Select value={String(draft.previousTier)} onValueChange={(value) => { const previousTier = Number(value); setDraft((item) => ({ ...item, previousTier, previousTierLabel: previousTier === 0 ? item.previousTierLabel : "", previousHours: VOUCHER_HOURS[previousTier] || item.previousHours })); }}><SelectTrigger aria-label="변경 전 구간"><SelectValue /></SelectTrigger><SelectContent>{Object.keys(VOUCHER_HOURS).map((value) => <SelectItem key={value} value={value}>{value}구간</SelectItem>)}<SelectItem value="0">직접 입력 / 이력 미등록</SelectItem></SelectContent></Select></div>
+            <div><Label>변경 전 소득구간</Label><Select value={VOUCHER_INCOME_TYPES.find((item) => item === draft.previousIncomeType || item[0] === draft.previousIncomeType) || "none"} onValueChange={(value) => setDraft((item) => ({ ...item, previousIncomeType: value === "none" ? "" : value }))}><SelectTrigger aria-label="변경 전 소득구간"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+            <div><Label>변경 전 시간</Label><Input type="number" min={0} value={draft.previousHours} onChange={(event) => setDraft((item) => ({ ...item, previousHours: Number(event.target.value) || 0 }))} /></div>
+            {draft.previousTier === 0 && <div><Label>변경 전 구간명</Label><Input value={draft.previousTierLabel} onChange={(event) => setDraft((item) => ({ ...item, previousTierLabel: event.target.value }))} placeholder="이력 미등록이면 확인해 입력하세요." /> </div>}
             <div><Label>변경 후 구간</Label><Select value={String(draft.nextTier)} onValueChange={(value) => setDraft((item) => ({ ...item, nextTier: Number(value), nextTierLabel: Number(value) === 0 ? item.nextTierLabel : "", nextHours: VOUCHER_HOURS[Number(value)] || item.nextHours }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.keys(VOUCHER_HOURS).map((value) => <SelectItem key={value} value={value}>{value}구간</SelectItem>)}<SelectItem value="0">직접 입력</SelectItem></SelectContent></Select></div>
             <div><Label>변경 후 소득구간</Label><Select value={VOUCHER_INCOME_TYPES.find((item) => item === draft.nextIncomeType || item[0] === draft.nextIncomeType) || "none"} onValueChange={(value) => setDraft((item) => ({ ...item, nextIncomeType: value === "none" ? "" : value }))}><SelectTrigger aria-label="변경 후 소득구간"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>변경 후 시간</Label><Input type="number" min={0} value={draft.nextHours} onChange={(event) => setDraft((item) => ({ ...item, nextHours: Number(event.target.value) || 0 }))} /></div>
@@ -630,6 +654,11 @@ export default function SalaryChanges() {
                     .filter((item) => item.userId === selectedUser.id && item.id !== editingDocumentId && getDocumentContractPeriodId(item, selectedUser) === period.id && item.effectiveDate > effectiveDate)
                     .sort((a, b) => String(a.effectiveDate || "").localeCompare(String(b.effectiveDate || "")))[0] : undefined;
                   const isCurrentPeriod = Boolean(period?.id && period.id === getCurrentContractPeriod(selectedUser)?.id);
+                  const periodVoucherHistory = getVoucherHistoryForContractPeriod(selectedUser, documents, period);
+                  const sameDateVoucherHistory = periodVoucherHistory.find((entry) => entry.changeDate === effectiveDate);
+                  const previousVoucherHistory = periodVoucherHistory.filter((entry) => entry.changeDate < effectiveDate).sort((a, b) => b.changeDate.localeCompare(a.changeDate))[0];
+                  const nextVoucherHistory = periodVoucherHistory.filter((entry) => entry.changeDate > effectiveDate).sort((a, b) => a.changeDate.localeCompare(b.changeDate))[0];
+                  const editingSamePeriod = Boolean(editingDocument && getDocumentContractPeriodId(editingDocument, selectedUser) === period?.id);
                   const currentSupportDetail = previousDoc?.nextSupportDetail
                     ?? (editingDocument && getDocumentContractPeriodId(editingDocument, selectedUser) === period?.id ? editingDocument.previousSupportDetail || "" : undefined)
                     ?? (isCurrentPeriod ? (selectedUser.supportTypes || []).join("\n") : nextDoc?.previousSupportDetail || "");
@@ -649,7 +678,19 @@ export default function SalaryChanges() {
                       || (isCurrentPeriod ? selectedUser.assignmentSchedules?.[workerId] : undefined)
                       || (isCurrentPeriod && workerIds.length === 1 ? selectedUser.weeklySchedule || [] : [])
                       || [];
-                    return { ...item, effectiveDate, requiredWorkerId: workerId, requiredSchedule, currentSupportDetail };
+                    const previousTier = previousDoc?.nextTier ?? sameDateVoucherHistory?.previousTier ?? previousVoucherHistory?.nextTier
+                      ?? (editingSamePeriod ? editingDocument?.previousTier : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.voucherTier : nextDoc?.previousTier ?? nextVoucherHistory?.previousTier ?? 0);
+                    const previousTierLabel = previousDoc?.nextTierLabel ?? sameDateVoucherHistory?.previousTierLabel ?? previousVoucherHistory?.nextTierLabel
+                      ?? (editingSamePeriod ? editingDocument?.previousTierLabel : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.voucherTierLabel || "" : nextDoc?.previousTierLabel ?? nextVoucherHistory?.previousTierLabel ?? "이력 미등록");
+                    const previousIncomeType = previousDoc?.nextIncomeType ?? sameDateVoucherHistory?.previousIncomeType ?? previousVoucherHistory?.nextIncomeType
+                      ?? (editingSamePeriod ? editingDocument?.previousIncomeType : undefined)
+                      ?? (isCurrentPeriod ? selectedUser.voucherIncomeType || "" : nextDoc?.previousIncomeType ?? nextVoucherHistory?.previousIncomeType ?? "");
+                    const previousHours = previousDoc?.nextHours ?? sameDateVoucherHistory?.previousHours ?? previousVoucherHistory?.nextHours
+                      ?? (editingSamePeriod ? editingDocument?.previousHours : undefined)
+                      ?? (isCurrentPeriod ? Number(selectedUser.voucherHours || VOUCHER_HOURS[selectedUser.voucherTier] || 0) : nextDoc?.previousHours ?? nextVoucherHistory?.previousHours ?? 0);
+                    return { ...item, effectiveDate, requiredWorkerId: workerId, requiredSchedule, currentSupportDetail, previousTier, previousTierLabel: previousTierLabel || "", previousIncomeType: previousIncomeType || "", previousHours };
                 });
               }} />
               <p className="mt-1 text-xs text-muted-foreground">{draftContractPeriod ? `적용 계약기간: ${draftContractPeriod.startDate} ~ ${draftContractPeriod.endDate || "현재"}. 과거 계약 기록은 현재 계약 정보에 반영되지 않습니다.` : "적용일에 해당하는 계약기간을 찾지 못했습니다. 현재 계약 정보는 변경되지 않습니다."}</p>
