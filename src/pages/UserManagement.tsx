@@ -3205,11 +3205,11 @@ const UserManagement = () => {
       
             {/* 매칭 히스토리 추가/수정 다이얼로그 */}
             <Dialog open={matchHistoryDialogOpen} onOpenChange={setMatchHistoryDialogOpen}>
-              <DialogContent className="max-w-3xl w-[95vw]" onPointerDownOutside={(event) => event.preventDefault()}>
-                <DialogHeader>
+              <DialogContent className="flex max-h-[90dvh] w-[95vw] max-w-3xl flex-col overflow-hidden" onPointerDownOutside={(event) => event.preventDefault()}>
+                <DialogHeader className="shrink-0">
                   <DialogTitle>{editingMatchHistoryId ? "매칭 이력 수정" : "매칭 이력 추가"}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-3">
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
                   <div>
                     <label className="text-sm font-medium">구분</label>
                     <Select value={matchHistoryForm?.type || "매칭"} onValueChange={(v) => matchHistoryForm && setMatchHistoryForm({...matchHistoryForm, type: v})}>
@@ -3291,7 +3291,7 @@ const UserManagement = () => {
                     <Input placeholder="비고 입력" value={matchHistoryForm?.notes || ""} onChange={(e) => matchHistoryForm && setMatchHistoryForm({...matchHistoryForm, notes: e.target.value})} />
                   </div>
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="sticky bottom-0 flex shrink-0 justify-end gap-2 border-t bg-background pt-3">
                   <Button variant="outline" onClick={() => setMatchHistoryDialogOpen(false)}>취소</Button>
                   <Button disabled={!matchHistoryForm?.workerId || ((matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패") ? !matchHistoryForm?.attemptDate || !matchHistoryForm?.attemptResult.trim() : !matchHistoryForm?.date)} onClick={async () => {
                     if (!matchHistoryForm || !detailTarget) return;
@@ -3307,7 +3307,8 @@ const UserManagement = () => {
                       toast({ title: "서비스 종료일을 확인해주세요", description: "종료일은 시작일보다 빠를 수 없습니다.", variant: "destructive" });
                       return;
                     }
-                    const existingCurrent = getCurrentMatchingEntry(detailTarget);
+                    const latestDetailTarget = users.find((user) => user.id === detailTarget.id) || detailTarget;
+                    const existingCurrent = getCurrentMatchingEntry(latestDetailTarget);
                     const isEnded = !isAttempt && (!!matchHistoryForm.endDate || matchHistoryForm.type === "해제");
                     if (!editingMatchHistoryId && isEnded && (matchHistoryForm.endDate || matchHistoryForm.date) < new Date().toLocaleDateString("sv-SE")) {
                       toast({ title: "과거 매칭은 별도로 추가해주세요", description: "매칭 이력의 '과거 매칭 이력 추가'를 사용하면 현재 배정과 시간표가 유지됩니다. 현재 서비스 종료는 서비스 종료/교체에서 처리해주세요.", variant: "destructive" });
@@ -3326,14 +3327,31 @@ const UserManagement = () => {
                       catch (error) { toast({ title: "재입사 날짜를 확인해주세요", description: error instanceof Error ? error.message : "근무 이력을 확인해주세요.", variant: "destructive" }); return; }
                     }
                     const eventDate = isAttempt ? matchHistoryForm.attemptDate : matchHistoryForm.date;
-                    const currentIds = detailTarget.assignedHelperIds || [];
+                    const currentIds = [...new Set([...(latestDetailTarget.assignedHelperIds || []), ...(latestDetailTarget.assigned_workers || [])])];
                     const prospectiveIds = isEnded
                       ? currentIds.filter((id) => id !== matchHistoryForm.workerId)
                       : Array.from(new Set([...currentIds, matchHistoryForm.workerId]));
                     const prospectiveSchedules = {
-                      ...(detailTarget.assignmentSchedules || {}),
+                      ...(latestDetailTarget.assignmentSchedules || {}),
                       ...(!isEnded ? { [matchHistoryForm.workerId]: matchHistoryForm.serviceSchedule } : {}),
                     };
+                    const latestActiveLogs = matchingLogs
+                      .filter((record) => record.userId === latestDetailTarget.id && record.type === "매칭" && !record.endDate)
+                      .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)));
+                    const latestScheduleByWorker = new Map<string, WeeklySchedule[]>();
+                    for (const record of latestActiveLogs) {
+                      if (record.workerId && record.serviceSchedule && !latestScheduleByWorker.has(record.workerId)) {
+                        latestScheduleByWorker.set(record.workerId, record.serviceSchedule);
+                      }
+                    }
+                    for (const entry of latestDetailTarget.matchingHistory || []) {
+                      if (entry.workerId && !entry.serviceEndDate && entry.serviceSchedule && !latestScheduleByWorker.has(entry.workerId)) {
+                        latestScheduleByWorker.set(entry.workerId, entry.serviceSchedule);
+                      }
+                    }
+                    for (const [workerId, schedule] of latestScheduleByWorker) {
+                      prospectiveSchedules[workerId] = schedule;
+                    }
                     if (!isAttempt && !isEnded && prospectiveIds.length > 1) {
                       const missingIds = getMissingAssignmentScheduleIds(prospectiveIds, prospectiveSchedules);
                       if (!editingMatchHistoryId && missingIds.length > 0) {
