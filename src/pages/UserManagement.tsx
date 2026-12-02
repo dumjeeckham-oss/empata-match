@@ -588,7 +588,7 @@ const UserManagement = () => {
       return;
     }
     const assignmentSchedules = { ...(form.assignmentSchedules || {}) };
-    if (uniqueHelperIds.length === 1 && !hasServiceSchedule(assignmentSchedules[uniqueHelperIds[0]]) && hasServiceSchedule(form.weeklySchedule)) {
+    if (uniqueHelperIds.length === 1 && hasServiceSchedule(form.weeklySchedule)) {
       assignmentSchedules[uniqueHelperIds[0]] = form.weeklySchedule || [];
     }
     const missingScheduleIds = getMissingAssignmentScheduleIds(uniqueHelperIds, assignmentSchedules);
@@ -2196,7 +2196,11 @@ const UserManagement = () => {
 
                 <div className="space-y-2">
                   <Label>필요 요일 및 시간 (드래그하여 선택)</Label>
-                  <WeeklySchedulePicker value={form.weeklySchedule} onChange={(s) => setForm(f => ({ ...f, weeklySchedule: s }))} />
+                  <WeeklySchedulePicker value={form.weeklySchedule} onChange={(s) => setForm((f) => ({
+                    ...f,
+                    weeklySchedule: s,
+                    ...(f.assignedHelperIds?.length === 1 ? { assignmentSchedules: updateAssignmentSchedule(f.assignmentSchedules, f.assignedHelperIds[0], s) } : {}),
+                  }))} />
                   <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground" aria-live="polite">
                     {formatRequiredVoucherGap(form)}
                   </div>
@@ -3077,7 +3081,9 @@ const UserManagement = () => {
                       <div className="grid gap-2 md:grid-cols-2">
                         {(detailTarget.assignedHelperIds || []).map((workerId) => {
                           const worker = workers.find((item) => item.id === workerId);
-                          const schedule = detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
+                          const schedule = (detailTarget.assignedHelperIds || []).length === 1 && hasServiceSchedule(detailTarget.weeklySchedule)
+                            ? detailTarget.weeklySchedule
+                            : detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
                           return (
                             <div key={workerId} className="rounded-md border bg-muted/20 p-3">
                               <p className="font-medium">{worker?.name || workerId}</p>

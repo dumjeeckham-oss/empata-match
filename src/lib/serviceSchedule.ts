@@ -12,9 +12,13 @@ export function getWorkerServiceSchedules(worker: Worker & { id: string }, users
     const helperIds = [...new Set([...(user?.assignedHelperIds || []), ...(user?.assigned_workers || [])].filter(Boolean))];
     const linked = Boolean(user && helperIds.includes(worker.id) && workerUserIds.has(id) && !["계약해지", "타기관 계약", "보류"].includes(user.contractStatus));
     const saved = user?.assignmentSchedules?.[worker.id];
-    const schedule = linked ? (saved !== undefined ? saved : helperIds.length === 1 ? user?.weeklySchedule : undefined) : undefined;
+    const schedule = linked
+      ? helperIds.length === 1 && hasServiceSchedule(user?.weeklySchedule)
+        ? user?.weeklySchedule
+        : saved !== undefined ? saved : helperIds.length === 1 ? user?.weeklySchedule : undefined
+      : undefined;
     const index = (worker.assignedUserIds || []).indexOf(id);
-    const source = saved !== undefined ? "assigned" : helperIds.length === 1 && user?.weeklySchedule ? "legacy" : "missing";
+    const source = saved !== undefined || (helperIds.length === 1 && hasServiceSchedule(user?.weeklySchedule)) ? "assigned" : helperIds.length === 1 && user?.weeklySchedule ? "legacy" : "missing";
     return { userId: id, name: user?.name || (index >= 0 ? worker.assignedUserNames?.[index] : "") || "이용자 정보 확인 필요", schedule, linked, source };
   });
 }
