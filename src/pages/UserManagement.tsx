@@ -411,6 +411,7 @@ const UserManagement = () => {
     nextWorkerId?: string;
   } | null>(null);
   const [summaryModal, setSummaryModal] = useState<{
+    kind: "contracts" | "terminations" | "waiting" | "handover" | "counseling";
     title: string;
     rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string }>;
   } | null>(null);
@@ -1762,9 +1763,20 @@ const UserManagement = () => {
 
     if (kind === "contracts") {
       rows = users
-        .filter((user) => isWithinRecentMonths(user.serviceStartDate || user.receiptDate))
-        .map((user) => makeUserRow(user, user.serviceStartDate || user.receiptDate || "미등록", `담당: ${helperText(user)}`));
-      title = `최근 3개월 신규 계약/접수 명단 (총 ${rows.length}명)`;
+        .filter((user) => {
+          if (effectiveUserStatus(user) !== "서비스중") return false;
+          const currentPeriodStart = (user.contractHistory || [])
+            .filter((entry) => !entry.endDate && entry.status === "서비스중")
+            .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
+          return isWithinRecentMonths(currentPeriodStart || user.serviceStartDate);
+        })
+        .map((user) => {
+          const currentPeriodStart = (user.contractHistory || [])
+            .filter((entry) => !entry.endDate && entry.status === "서비스중")
+            .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
+          return makeUserRow(user, currentPeriodStart || user.serviceStartDate || "미등록", `담당: ${helperText(user)}`);
+        });
+      title = `최근 3개월 신규 계약 중 서비스중 (총 ${rows.length}명)`;
     } else if (kind === "terminations") {
       rows = users
         .filter((user) => effectiveUserStatus(user) === "계약해지" || isWithinRecentMonths(user.resignationDate))
@@ -1772,9 +1784,9 @@ const UserManagement = () => {
       title = `해지/종결 이용자 명단 (총 ${rows.length}명)`;
     } else if (kind === "waiting") {
       rows = users
-        .filter((user) => effectiveUserStatus(user) === "대기" || !(user.assignedHelperIds || []).length)
+        .filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length)
         .map((user) => makeUserRow(user, user.receiptDate || "미등록", [user.requiredDays, user.requiredHours, user.preferredWorkerTraits].filter(Boolean).join(" · ") || "희망 조건 미등록"));
-      title = `현재 대기 이용자 명단 (총 ${rows.length}명)`;
+      title = `현재 담당 활동지원사 매칭 대기 (총 ${rows.length}명)`;
     } else if (kind === "handover") {
       rows = matchingLogs
         .filter((log) => isWithinRecentMonths(log.date) && (log.reason === "인계" || String(log.notes || log.reasonDetail || "").includes("인계") || String(log.notes || log.reasonDetail || "").includes("교체")))
@@ -1801,7 +1813,7 @@ const UserManagement = () => {
       title = `최근 이용자/보호자 상담 기록 (총 ${rows.length}건)`;
     }
 
-    setSummaryModal({ title, rows });
+    setSummaryModal({ kind, title, rows });
   };
 
   const openSummaryUser = (userId?: string) => {
@@ -1913,9 +1925,15 @@ const UserManagement = () => {
   const waitingCount = users.filter((u) => effectiveUserStatus(u) === "대기").length;
 
   const userSummary = useMemo(() => {
-    const recentContracts = users.filter((u) => isWithinRecentMonths(u.serviceStartDate)).length;
+    const recentContracts = users.filter((user) => {
+      if (effectiveUserStatus(user) !== "서비스중") return false;
+      const currentPeriodStart = (user.contractHistory || [])
+        .filter((entry) => !entry.endDate && entry.status === "서비스중")
+        .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
+      return isWithinRecentMonths(currentPeriodStart || user.serviceStartDate);
+    }).length;
     const recentTerminations = users.filter((u) => isWithinRecentMonths(u.resignationDate)).length;
-    const waiting = users.filter((u) => effectiveUserStatus(u) === "대기" || !(u.assignedHelperIds || []).length).length;
+    const waiting = users.filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length).length;
     const handoverEvents = matchingLogs.filter((log) =>
       isWithinRecentMonths(log.date) &&
       (log.reason === "인계" || String(log.notes || log.reasonDetail || "").includes("인계") || String(log.notes || log.reasonDetail || "").includes("교체"))
@@ -2565,6 +2583,14 @@ const UserManagement = () => {
                 <p className="py-8 text-center text-sm text-muted-foreground">상단 현황 카드를 선택하면 조건별 명단이 표시됩니다.</p>
               ) : summaryModal.rows.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">해당 조건에 해당하는 대상자가 없습니다.</p>
+              ) : summaryModal.kind === "contracts" || summaryModal.kind === "waiting" ? (
+                <div className="flex w-max min-w-full items-center gap-2 overflow-x-auto whitespace-nowrap py-2">
+                  {summaryModal.rows.map((row) => (
+                    <button key={row.id} type="button" onClick={() => openSummaryUser(row.userId)} className="rounded-full border bg-muted/30 px-3 py-1.5 text-sm font-medium transition hover:bg-muted">
+                      {row.name}
+                    </button>
+                  ))}
+                </div>
               ) : (
                 <div className="max-h-[520px] overflow-auto">
                   <table className="w-full min-w-[620px] table-fixed text-sm">
