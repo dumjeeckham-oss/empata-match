@@ -2584,9 +2584,9 @@ const UserManagement = () => {
               ) : summaryModal.rows.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">해당 조건에 해당하는 대상자가 없습니다.</p>
               ) : summaryModal.kind === "contracts" || summaryModal.kind === "waiting" ? (
-                <div className="flex w-max min-w-full items-center gap-2 overflow-x-auto whitespace-nowrap py-2">
+                <div className="max-h-64 w-full space-y-1 overflow-y-auto py-2 pr-1">
                   {summaryModal.rows.map((row) => (
-                    <button key={row.id} type="button" onClick={() => openSummaryUser(row.userId)} className="rounded-full border bg-muted/30 px-3 py-1.5 text-sm font-medium transition hover:bg-muted">
+                    <button key={row.id} type="button" title={row.name} onClick={() => openSummaryUser(row.userId)} className="block w-full rounded-md border bg-muted/30 px-3 py-2 text-left text-sm font-medium transition hover:bg-muted">
                       {row.name}
                     </button>
                   ))}
