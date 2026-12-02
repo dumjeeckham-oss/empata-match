@@ -3360,6 +3360,9 @@ const UserManagement = () => {
                       ...(latestDetailTarget.assignmentSchedules || {}),
                       ...(!isEnded ? { [matchHistoryForm.workerId]: matchHistoryForm.serviceSchedule } : {}),
                     };
+                    if (!isEnded && currentIds.length === 1 && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
+                      prospectiveSchedules[currentIds[0]] = latestDetailTarget.weeklySchedule;
+                    }
                     const latestActiveLogs = matchingLogs
                       .filter((record) => record.userId === latestDetailTarget.id && record.type === "매칭" && !record.endDate)
                       .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)));
@@ -3439,7 +3442,11 @@ const UserManagement = () => {
 
                     const storedEntries = detailTarget.matchingHistory || [];
                     const derivedEntries = getDocumentMatchingEntries(detailTarget).filter((entry) => !storedEntries.some((stored) => stored.workerId === entry.workerId));
-                    const existingEntries = [...storedEntries, ...derivedEntries].filter((entry) => entry.workerId !== matchHistoryForm.workerId || (entry.serviceEndDate && entry.serviceStartDate !== matchHistoryForm.date));
+                    const existingEntries = [...storedEntries, ...derivedEntries]
+                      .filter((entry) => entry.workerId !== matchHistoryForm.workerId || (entry.serviceEndDate && entry.serviceStartDate !== matchHistoryForm.date))
+                      .map((entry) => !isEnded && currentIds.length === 1 && entry.workerId === currentIds[0] && !entry.serviceEndDate && hasServiceSchedule(latestDetailTarget.weeklySchedule)
+                        ? { ...entry, serviceSchedule: latestDetailTarget.weeklySchedule, updatedAt: new Date().toISOString() }
+                        : entry);
                     const nextEntry: DocumentMatchingHistoryEntry = {
                       id: editingMatchHistoryId || `${matchHistoryForm.workerId}-${matchHistoryForm.date}`,
                       workerId: matchHistoryForm.workerId,
@@ -3459,6 +3466,9 @@ const UserManagement = () => {
                       .map((entry) => entry.workerId);
                     const arrays = buildHelperArraysFromIds(Array.from(new Set(activeIds)), workers);
                     const nextAssignmentSchedules = { ...(detailTarget.assignmentSchedules || {}) };
+                    if (!isEnded && currentIds.length === 1 && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
+                      nextAssignmentSchedules[currentIds[0]] = latestDetailTarget.weeklySchedule;
+                    }
                     if (isEnded) delete nextAssignmentSchedules[matchHistoryForm.workerId];
                     else nextAssignmentSchedules[matchHistoryForm.workerId] = matchHistoryForm.serviceSchedule;
                     const userPayload: Partial<ServiceUser> = {
@@ -3475,6 +3485,15 @@ const UserManagement = () => {
                     };
                     await update(detailTarget.id, userPayload);
                     await syncUserToWorkers(detailTarget.id, { ...detailTarget, ...userPayload }, workers, detailTarget.assignedHelperIds || [], updateWorker);
+                    if (!isEnded && currentIds.length === 1 && currentIds[0] !== matchHistoryForm.workerId && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
+                      const previousWorkerId = currentIds[0];
+                      const previousEntry = existingEntries.find((entry) => entry.workerId === previousWorkerId && !entry.serviceEndDate);
+                      const previousLogs = matchingLogs.filter((record) => record.userId === detailTarget.id && record.workerId === previousWorkerId && record.type === "매칭" && !record.endDate);
+                      const logsToUpdate = previousEntry
+                        ? previousLogs.filter((record) => record.date === previousEntry.serviceStartDate)
+                        : previousLogs;
+                      await Promise.all((logsToUpdate.length ? logsToUpdate : previousLogs).filter((record) => record.id).map((record) => updateMatchingHistory(record.id!, { serviceSchedule: latestDetailTarget.weeklySchedule })));
+                    }
                     if (!isEnded) {
                       await updateWorker(matchHistoryForm.workerId, { ...rehirePatch, contractStatus: "근무중", serviceStartDate: matchHistoryForm.date, serviceEndDate: null, retirementDate: "", resignationDate: "" });
                     } else {
