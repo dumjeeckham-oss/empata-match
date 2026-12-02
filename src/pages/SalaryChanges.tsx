@@ -35,6 +35,10 @@ function pasteWithoutQuotes<T extends HTMLInputElement | HTMLTextAreaElement>(ev
   requestAnimationFrame(() => field.setSelectionRange(start + pastedText.length, start + pastedText.length));
 }
 
+function hasRecordedSchedule(documentItem: SalaryChangeDocument): boolean {
+  return Boolean(documentItem.requiredWorkerId && documentItem.requiredSchedule?.some((day) => day.slots.length > 0));
+}
+
 type Draft = {
   nextTier: number;
   nextTierLabel: string;
@@ -280,6 +284,19 @@ export default function SalaryChanges() {
         documentId = ref.id;
         setEditingDocumentId(ref.id);
       }
+      const shouldReconcileSchedule = Boolean(draft.requiredWorkerId || editingDocument?.requiredWorkerId);
+      const scheduleCandidates = shouldReconcileSchedule
+        ? [...documents.filter((item) => item.id !== documentId && item.userId === selectedUser.id), { ...payload, id: documentId }]
+            .filter((item) => assignedWorkerIds.includes(item.requiredWorkerId || "") && hasRecordedSchedule(item))
+            .sort((a, b) => String(b.effectiveDate || "").localeCompare(String(a.effectiveDate || ""))
+              || String(b.writtenDate || "").localeCompare(String(a.writtenDate || ""))
+              || (a.id === documentId ? -1 : b.id === documentId ? 1 : 0))
+        : [];
+      const latestScheduleByWorker = new Map<string, SalaryChangeDocument & { id?: string }>();
+      for (const item of scheduleCandidates) {
+        const workerId = item.requiredWorkerId;
+        if (workerId && !latestScheduleByWorker.has(workerId)) latestScheduleByWorker.set(workerId, item);
+      }
       const previousHistory = editingDocumentId ? (selectedUser.voucherChangeHistory || []).find((item) => item.documentId === editingDocumentId) : undefined;
       const history: VoucherChangeHistoryEntry = {
         id: previousHistory?.id || "voucher-" + Date.now(),
@@ -296,13 +313,15 @@ export default function SalaryChanges() {
         previousSupportTypes: selectedUser.supportTypes || [],
         nextSupportTypes,
       };
-      const nextAssignmentSchedules = draft.requiredWorkerId
-        ? { ...(selectedUser.assignmentSchedules || {}), [draft.requiredWorkerId]: draft.requiredSchedule }
-        : selectedUser.assignmentSchedules;
-      const nextUserMatchingHistory = draft.requiredWorkerId
-        ? (selectedUser.matchingHistory || []).map((entry) => entry.workerId === draft.requiredWorkerId && !entry.serviceEndDate
-          ? { ...entry, serviceSchedule: draft.requiredSchedule, updatedAt: new Date().toISOString() }
-          : entry)
+      const nextAssignmentSchedules = { ...(selectedUser.assignmentSchedules || {}) };
+      for (const [workerId, item] of latestScheduleByWorker) {
+        if (item.requiredSchedule) nextAssignmentSchedules[workerId] = item.requiredSchedule;
+      }
+      const nextUserMatchingHistory = latestScheduleByWorker.size
+        ? (selectedUser.matchingHistory || []).map((entry) => {
+          const schedule = latestScheduleByWorker.get(entry.workerId)?.requiredSchedule;
+          return schedule && !entry.serviceEndDate ? { ...entry, serviceSchedule: schedule, updatedAt: new Date().toISOString() } : entry;
+        })
         : selectedUser.matchingHistory;
       await updateUser(selectedUser.id, {
         voucherTier: draft.nextTier,
@@ -310,30 +329,36 @@ export default function SalaryChanges() {
         voucherIncomeType: draft.nextIncomeType,
         voucherHours: draft.nextHours,
         supportTypes: nextSupportTypes,
-        ...(draft.requiredWorkerId ? {
+        ...(latestScheduleByWorker.size ? {
           assignmentSchedules: nextAssignmentSchedules,
-          ...(assignedWorkerIds.length === 1 ? { weeklySchedule: draft.requiredSchedule } : {}),
+          ...(assignedWorkerIds.length === 1 && nextAssignmentSchedules[assignedWorkerIds[0]] ? { weeklySchedule: nextAssignmentSchedules[assignedWorkerIds[0]] } : {}),
           matchingHistory: nextUserMatchingHistory,
         } : {}),
         voucherChangeHistory: previousHistory
           ? (selectedUser.voucherChangeHistory || []).map((item) => item.documentId === editingDocumentId ? history : item)
           : [...(selectedUser.voucherChangeHistory || []), history],
       });
-      if (draft.requiredWorkerId) {
-        const chosenWorker = workers.find((worker) => worker.id === draft.requiredWorkerId);
+      for (const [workerId, item] of latestScheduleByWorker) {
+        const appliedSchedule = item.requiredSchedule;
+        if (!appliedSchedule) continue;
+        const chosenWorker = workers.find((worker) => worker.id === workerId);
         if (chosenWorker?.id) {
           const activeServiceDates = new Set((selectedUser.matchingHistory || [])
-            .filter((entry) => entry.workerId === draft.requiredWorkerId && !entry.serviceEndDate)
+            .filter((entry) => entry.workerId === workerId && !entry.serviceEndDate)
             .map((entry) => entry.serviceStartDate));
           const nextWorkerHistory = (chosenWorker.matchingHistory || []).map((entry) => activeServiceDates.has(entry.serviceStartDate) && !entry.serviceEndDate
-            ? { ...entry, serviceSchedule: draft.requiredSchedule, updatedAt: new Date().toISOString() }
+            ? { ...entry, serviceSchedule: appliedSchedule, updatedAt: new Date().toISOString() }
             : entry);
           await updateWorker(chosenWorker.id, { matchingHistory: nextWorkerHistory });
         }
-        const activeLogs = matchingRecords.filter((record) => record.userId === selectedUser.id && record.workerId === draft.requiredWorkerId && record.type === "매칭" && !record.endDate);
-        await Promise.all(activeLogs.map((record) => record.id ? updateMatching(record.id, { serviceSchedule: draft.requiredSchedule }) : Promise.resolve()));
+        const activeLogs = matchingRecords.filter((record) => record.userId === selectedUser.id && record.workerId === workerId && record.type === "매칭" && !record.endDate);
+        await Promise.all(activeLogs.map((record) => record.id ? updateMatching(record.id, { serviceSchedule: appliedSchedule }) : Promise.resolve()));
       }
-      toast({ title: editingDocumentId ? "급여변경 사유서 수정 완료" : "급여변경 사유서 저장 완료", description: draft.requiredWorkerId ? "변경된 요일·시간이 이용자와 담당 활동지원사 매칭정보에 반영되었습니다." : "변경 후 바우처와 지원종류가 이용자 기본정보에 반영되었습니다." });
+      const latestEffectiveDate = [...latestScheduleByWorker.values()].map((item) => item.effectiveDate).sort().at(-1);
+      const scheduleMessage = latestScheduleByWorker.size
+        ? `${latestEffectiveDate} 기준으로 담당자별 가장 최근 적용 일정을 현재 이용자와 활동지원사 정보에 반영했습니다.`
+        : draft.requiredWorkerId ? "일정 기록은 저장했으며 현재 담당자 기준 일정은 변경하지 않았습니다." : "일정 변경 없이 급여 정보만 반영했습니다.";
+      toast({ title: editingDocumentId ? "급여변경 사유서 수정 완료" : "급여변경 사유서 저장 완료", description: `${scheduleMessage} 변경 후 바우처와 지원종류도 이용자 기본정보에 반영되었습니다.` });
     } catch (saveError) {
       console.error(saveError);
       toast({ title: "저장 실패", description: "네트워크와 입력 내용을 확인한 뒤 다시 시도해 주세요.", variant: "destructive" });
