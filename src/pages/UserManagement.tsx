@@ -413,7 +413,7 @@ const UserManagement = () => {
   const [summaryModal, setSummaryModal] = useState<{
     kind: "contracts" | "terminations" | "waiting" | "handover" | "counseling";
     title: string;
-    rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string }>;
+    rows: Array<{ id: string; name: string; date: string; dateLabel?: string; status: string; note: string; userId?: string }>;
   } | null>(null);
 
 
@@ -1749,17 +1749,18 @@ const UserManagement = () => {
 
   const openUserSummaryModal = (kind: "contracts" | "terminations" | "waiting" | "handover" | "counseling") => {
     const helperText = (user: ServiceUser & { id: string }) => formatCurrentHelper(user) || formatHelperList(user) || "담당자 없음";
-    const makeUserRow = (user: ServiceUser & { id: string }, date: string, note: string) => ({
+    const makeUserRow = (user: ServiceUser & { id: string }, date: string, note: string, dateLabel?: string) => ({
       id: `${kind}-${user.id}`,
       name: user.name,
       date,
+      dateLabel,
       status: effectiveUserStatus(user),
       note,
       userId: user.id,
     });
 
     let title = "";
-    let rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string }> = [];
+    let rows: Array<{ id: string; name: string; date: string; dateLabel?: string; status: string; note: string; userId?: string }> = [];
 
     if (kind === "contracts") {
       rows = users
@@ -1774,7 +1775,7 @@ const UserManagement = () => {
           const currentPeriodStart = (user.contractHistory || [])
             .filter((entry) => !entry.endDate && entry.status === "서비스중")
             .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
-          return makeUserRow(user, currentPeriodStart || user.serviceStartDate || "미등록", `담당: ${helperText(user)}`);
+          return makeUserRow(user, user.serviceStartDate || "미등록", helperText(user), "최초 서비스");
         });
       title = `최근 3개월 신규 계약 중 서비스중 (총 ${rows.length}명)`;
     } else if (kind === "terminations") {
@@ -1785,7 +1786,22 @@ const UserManagement = () => {
     } else if (kind === "waiting") {
       rows = users
         .filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length)
-        .map((user) => makeUserRow(user, user.receiptDate || "미등록", [user.requiredDays, user.requiredHours, user.preferredWorkerTraits].filter(Boolean).join(" · ") || "희망 조건 미등록"));
+        .map((user) => {
+          const endedMatchDates = [
+            ...matchingLogs
+              .filter((log) => log.userId === user.id && (log.type === "해제" || Boolean(log.endDate)))
+              .map((log) => log.endDate || log.date),
+            ...(user.matchingHistory || []).map((entry) => entry.serviceEndDate || ""),
+          ].filter(Boolean).sort((a, b) => getComparableDateValue(b).localeCompare(getComparableDateValue(a)));
+          const endedMatchDate = endedMatchDates[0];
+          const displayDate = endedMatchDate || user.receiptDate || "미등록";
+          return makeUserRow(
+            user,
+            displayDate,
+            [user.requiredDays, user.requiredHours, user.preferredWorkerTraits].filter(Boolean).join(" · ") || "희망 조건 미등록",
+            endedMatchDate ? "매칭 종료" : "접수",
+          );
+        });
       title = `현재 담당 활동지원사 매칭 대기 (총 ${rows.length}명)`;
     } else if (kind === "handover") {
       rows = matchingLogs
@@ -2586,8 +2602,9 @@ const UserManagement = () => {
               ) : summaryModal.kind === "contracts" || summaryModal.kind === "waiting" ? (
                 <div className="max-h-64 w-full space-y-1 overflow-y-auto py-2 pr-1">
                   {summaryModal.rows.map((row) => (
-                    <button key={row.id} type="button" title={row.name} onClick={() => openSummaryUser(row.userId)} className="block w-full rounded-md border bg-muted/30 px-3 py-2 text-left text-sm font-medium transition hover:bg-muted">
-                      {row.name}
+                    <button key={row.id} type="button" title={[row.name, row.note].filter(Boolean).join(" · ")} onClick={() => openSummaryUser(row.userId)} className="flex w-full items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2 text-left text-sm transition hover:bg-muted">
+                      <span className="min-w-0 truncate font-medium">{row.name}{summaryModal.kind === "contracts" && row.note ? ` · ${row.note}` : ""}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{row.dateLabel ? `${row.dateLabel} ` : ""}{row.date}</span>
                     </button>
                   ))}
                 </div>
