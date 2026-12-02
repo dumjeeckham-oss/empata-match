@@ -575,6 +575,17 @@ const UserManagement = () => {
 
 
     const uniqueHelperIds = Array.from(new Set(form.assignedHelperIds || []));
+    const isActiveAssignment = uniqueHelperIds.length > 0 && !["계약해지", "타기관 계약", "보류"].includes(form.contractStatus) && !form.terminationReason?.trim();
+    if (isActiveAssignment && !form.receiptDate?.trim()) {
+      toast({ title: "최초 접수일이 필요합니다", description: "담당 활동지원사를 배정해 서비스중으로 저장하려면 최초 접수일을 입력해주세요.", variant: "destructive" });
+      document.querySelector('[role="group"][aria-label="최초 접수일"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (isActiveAssignment && !form.serviceStartDate?.trim()) {
+      toast({ title: "최초 서비스제공일이 필요합니다", description: "담당 활동지원사와 서비스 시작일을 확인해 입력해주세요.", variant: "destructive" });
+      document.querySelector('[role="group"][aria-label="최초 서비스제공일"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const assignmentSchedules = { ...(form.assignmentSchedules || {}) };
     if (uniqueHelperIds.length === 1 && !hasServiceSchedule(assignmentSchedules[uniqueHelperIds[0]]) && hasServiceSchedule(form.weeklySchedule)) {
       assignmentSchedules[uniqueHelperIds[0]] = form.weeklySchedule || [];
@@ -755,6 +766,16 @@ const UserManagement = () => {
     }
     if (savedId) {
       await syncUserToWorkers(savedId, payload, workers, prevHelperIds, updateWorker);
+      if (isActiveAssignment) {
+        for (const workerId of arrays.ids) {
+          const worker = workers.find((item) => item.id === workerId);
+          if (!worker) continue;
+          const workerPatch: Partial<Worker> = { contractStatus: "근무중", serviceEndDate: null, waitingForMatch: false };
+          if (!worker.serviceStartDate?.trim()) workerPatch.serviceStartDate = payload.serviceStartDate;
+          await updateWorker(workerId, workerPatch);
+          Object.assign(worker, workerPatch);
+        }
+      }
       // 매칭 히스토리 자동 기록
       const prevSet = new Set(prevHelperIds);
       const nextSet = new Set(payload.assignedHelperIds || []);
@@ -2209,11 +2230,11 @@ const UserManagement = () => {
                     </Select>
                   </div>
                   <div>
-                    <Label>최초 접수일</Label>
+                    <Label>최초 접수일 *</Label>
                     <DatePartsInput label="최초 접수일" value={form.receiptDate} onChange={(value) => setForm((f) => ({ ...f, receiptDate: value }))} />
                   </div>
                   <div>
-                    <Label>최초 서비스제공일</Label>
+                    <Label>최초 서비스제공일 *</Label>
                     <DatePartsInput
                       label="최초 서비스제공일"
                       value={form.serviceStartDate}
@@ -2255,7 +2276,14 @@ const UserManagement = () => {
                       label="담당 활동지원사"
                       options={workers.filter((w) => !isWorkerRetired(w) || (form.assignedHelperIds || []).includes(w.id || "")).map((w) => ({ id: w.id || "", label: w.name, sublabel: String(w.phone || "") }))}
                       selectedIds={form.assignedHelperIds || []}
-                      onChange={(ids) => setForm((f) => ({ ...f, assignedHelperIds: ids }))}
+                      onChange={(ids) => setForm((f) => ({
+                        ...f,
+                        assignedHelperIds: ids,
+                        contractStatus: ids.length && !["계약해지", "타기관 계약", "보류"].includes(f.contractStatus)
+                          ? "서비스중"
+                          : !ids.length && f.contractStatus === "서비스중" ? "대기" : f.contractStatus,
+                        serviceStartDate: f.serviceStartDate || (ids.length === 1 ? workers.find((worker) => worker.id === ids[0])?.serviceStartDate || "" : ""),
+                      }))}
                       placeholder="지원사 선택..."
                     />
                     {(form.assignedHelperIds || []).length > 0 && (
@@ -2397,7 +2425,10 @@ const UserManagement = () => {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filtered.length === 0 ? (
               <Card className="md:col-span-2">
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</CardContent>
+                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                  <p>검색된 이용자가 없습니다.</p>
+                  {search.trim() && !users.some((user) => user.name.trim().toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && <Button className="mt-3" onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm({ ...emptyUser, name: search.trim() }); setAgeInput(""); setEditingId(null); setDialogOpen(true); }}>‘{search.trim()}’ 이용자 신규등록</Button>}
+                </CardContent>
               </Card>
             ) : (
               filtered.map((user) => (

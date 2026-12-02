@@ -451,6 +451,17 @@ const WorkerManagement = () => {
     const existingWorker = editingId ? workers.find((worker) => worker.id === editingId) : undefined;
     const uniqueUserIds = Array.from(new Set(form.assignedUserIds || []));
     const arrays = buildUserArraysFromIds(uniqueUserIds, users);
+    const selectedUserStartDates = arrays.ids
+      .map((userId) => users.find((user) => user.id === userId)?.serviceStartDate?.trim() || "")
+      .filter(Boolean)
+      .sort();
+    const linkedUserMissingReceipt = arrays.ids
+      .map((userId) => users.find((user) => user.id === userId))
+      .find((user) => user && !user.receiptDate?.trim());
+    if (arrays.ids.length && linkedUserMissingReceipt) {
+      toast({ title: "이용자 최초 접수일이 필요합니다", description: `${linkedUserMissingReceipt.name} 이용자의 최초 접수일을 먼저 등록한 뒤 담당 이용자로 지정해주세요.`, variant: "destructive" });
+      return;
+    }
     const today = new Date().toISOString().slice(0, 10);
     const wasRetired = Boolean(existingWorker && isWorkerRetired(existingWorker, today));
     const addedAfterRetirement = wasRetired && arrays.ids.length > 0;
@@ -472,10 +483,15 @@ const WorkerManagement = () => {
     }
 
     const isRehire = wasRetired && !requestedRetirement;
-    const requestedStartDate = preserveWorkerDateOnStatusChange(form.serviceStartDate, existingWorker?.serviceStartDate, false);
+    const requestedStartDate = preserveWorkerDateOnStatusChange(form.serviceStartDate, existingWorker?.serviceStartDate, false) || selectedUserStartDates[0] || "";
     const nextStartDate = isRehire && (!requestedStartDate || requestedStartDate === existingWorker?.serviceStartDate)
       ? today
       : requestedStartDate;
+    if ((arrays.ids.length > 0 || form.contractStatus === "근무중") && !nextStartDate) {
+      toast({ title: "최초 근무일이 필요합니다", description: "담당 이용자를 지정해 서비스 제공중으로 저장하려면 최초 근무일을 입력해주세요.", variant: "destructive" });
+      document.getElementById("worker-service-start-date")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     let rehirePatch: Partial<Worker> = {};
     if (isRehire && existingWorker) {
       if (!window.confirm(`${nextStartDate}부터 활동지원사를 재입사 처리하시겠습니까? 기존 퇴사 이력은 보존됩니다.`)) return;
@@ -609,6 +625,19 @@ const WorkerManagement = () => {
     if (savedId) {
       await syncWorkerToUsers(savedId, payload, users, prevUserIds, updateUser);
       for (const [userId, recontractPatch] of recontractPatches) await updateUser(userId, recontractPatch);
+      for (const userId of arrays.ids) {
+        const user = users.find((item) => item.id === userId);
+        if (!user) continue;
+        const recontractPatch = recontractPatches.get(userId);
+        if (!recontractPatch && (["계약해지", "타기관 계약", "보류"].includes(String(user.contractStatus || "")) || user.terminationReason?.trim())) continue;
+        const userPatch: Partial<ServiceUser> = {
+          ...recontractPatch,
+          contractStatus: "서비스중",
+          serviceStartDate: recontractPatch?.serviceStartDate?.trim() || user.serviceStartDate?.trim() || payload.serviceStartDate,
+        };
+        await updateUser(userId, userPatch);
+        Object.assign(user, userPatch);
+      }
       // 매칭 히스토리 자동 기록
       const prevSetW = new Set(prevUserIds);
       const nextSetW = new Set(arrays.ids);
@@ -1254,7 +1283,7 @@ const WorkerManagement = () => {
                       <SelectContent><SelectItem value="근무중">서비스 제공중 (담당 이용자 필요)</SelectItem><SelectItem value="대기">대기 / 재입사 대기</SelectItem><SelectItem value="변경">변경</SelectItem><SelectItem value="퇴사">퇴사</SelectItem></SelectContent>
                     </Select>
                   </div>
-                  <div><Label>최초 근무일</Label><Input type="date" value={form.serviceStartDate} onChange={(e) => setForm((f) => ({ ...f, serviceStartDate: e.target.value }))} /></div>
+                  <div><Label>최초 근무일 {form.assignedUserIds?.length ? "*" : ""}</Label><Input id="worker-service-start-date" type="date" value={form.serviceStartDate} onChange={(e) => setForm((f) => ({ ...f, serviceStartDate: e.target.value }))} /></div>
                   <div className="flex items-center gap-2 rounded-md border p-3"><Checkbox id="employedElsewhere" checked={!!form.employedElsewhere} onCheckedChange={(checked) => setForm((f) => ({ ...f, employedElsewhere: !!checked, contractStatus: checked ? "대기" : f.contractStatus }))} /><Label htmlFor="employedElsewhere">타기관 취업(검색·매칭 제외)</Label></div>
                   {form.contractStatus === "퇴사" && (
                     <div>
@@ -1269,7 +1298,12 @@ const WorkerManagement = () => {
                       label="담당 이용자"
                       options={users.map((u) => ({ id: u.id || "", label: u.name, sublabel: String(u.phone || "") }))}
                       selectedIds={form.assignedUserIds || []}
-                      onChange={(ids) => setForm((f) => ({ ...f, assignedUserIds: ids }))}
+                      onChange={(ids) => setForm((f) => ({
+                        ...f,
+                        assignedUserIds: ids,
+                        contractStatus: ids.length ? "근무중" : f.contractStatus === "근무중" ? "대기" : f.contractStatus,
+                        serviceStartDate: f.serviceStartDate || (ids.length ? users.find((user) => user.id === ids[0])?.serviceStartDate || "" : ""),
+                      }))}
                       placeholder="이용자 선택..."
                     />
                   </div>
@@ -1323,7 +1357,10 @@ const WorkerManagement = () => {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filtered.length === 0 ? (
               <Card className="md:col-span-2">
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">검색된 활동지원사가 없습니다.</CardContent>
+                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                  <p>검색된 활동지원사가 없습니다.</p>
+                  {search.trim() && !workers.some((worker) => worker.name.trim().toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && <Button className="mt-3" onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm({ ...emptyWorker, name: search.trim() }); setEditingId(null); setExplicitOks(new Set()); setDialogOpen(true); }}>‘{search.trim()}’ 활동지원사 신규등록</Button>}
+                </CardContent>
               </Card>
             ) : (
               filtered.map((w) => (
