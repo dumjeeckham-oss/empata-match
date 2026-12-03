@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Palette } from "lucide-react";
-import { APP_THEMES, type AppThemeId, readAppTheme, saveAppTheme } from "@/lib/appThemes";
+import { APP_THEMES, clearAppTheme, DEFAULT_APP_THEME, type AppThemeId, readAppTheme, saveAppTheme } from "@/lib/appThemes";
 import { cn } from "@/lib/utils";
 
 type AppThemePickerProps = {
@@ -21,6 +21,12 @@ const AppThemePicker = ({ accountId, theme: controlledTheme, onThemeChange }: Ap
     setTheme(nextTheme);
     saveAppTheme(accountId, nextTheme);
     onThemeChange?.(nextTheme);
+  };
+
+  const resetTheme = () => {
+    clearAppTheme(accountId);
+    setTheme(DEFAULT_APP_THEME);
+    onThemeChange?.(DEFAULT_APP_THEME);
   };
 
   return (
@@ -49,6 +55,9 @@ const AppThemePicker = ({ accountId, theme: controlledTheme, onThemeChange }: Ap
             </span>
           </button>
         ))}
+        <button type="button" className="app-theme-reset" onClick={resetTheme}>
+          기본 테마로 복원
+        </button>
         <p className="app-theme-note">이 설정은 현재 브라우저에만 저장됩니다.</p>
       </div>
     </details>
