@@ -81,3 +81,69 @@
 `HEAL-RELEASE-1B CANDIDATE COMMITTED — AUTH INTEGRATION PENDING`
 
 후보 커밋은 로컬에 확정했으나, 실제 인증 통합 검증과 기준선 회귀 6건 정리가 남아 있어 현재 상태는 운영 배포 승인 전 단계이다.
+
+---
+
+# HEAL-RELEASE-1C 보완 검증
+
+## FIX-A 회귀 비교
+
+기준 커밋 `ab21e1c21227d61d539f1b0538cd917e584b4526`과 후보 `2a85f922303ed6d4857c58c9b96d017810f307d5`를 각각 clean worktree에서 Node/npm lockfile 기준과 Vitest 3.2.4, 단일 worker, 동일 테스트 명령으로 실행했다. 두 기준 모두 동일한 6개 실패를 재현했다.
+
+| 테스트 | 기준 결과 | 후보 결과 | 원인 판정 | 수정 |
+|---|---:|---:|---|---|
+| `counselingHandwritingPolicy.test.ts` — `candidate는 전용 match와 wildcard 제외만 추가하고 나머지 Rules를 그대로 보존한다` | FAIL | FAIL | `production-firestore.rules`와 후보 fixture 복원 결과 불일치. 후보 변경 파일에는 해당 테스트/Rules가 없음. `BASELINE_EXISTING_FAILURE` | 없음 |
+| `counselingHandwritingPolicy.test.ts` — `V2는 counseling/handwriting match와 두 wildcard 제외 외 기존 Rules를 그대로 보존한다` | FAIL | FAIL | 동일한 Rules fixture 비교 불일치. `BASELINE_EXISTING_FAILURE` | 없음 |
+| `handwritingReleaseCompatibility.test.ts` — `release Rules artifact is the verified V2 and preserves the exact production rollback` | FAIL | FAIL | 기대 SHA `5D7418D1948883ACA400F6BBBCAE027D9FD77A337CA3AAB7EA2869E1A8999487`, 실제 fixture SHA `FEEAD1BFCE6CE2FBCFB7CD9A519F6EC1CA7381E2F98293D82ACC45CCDEFBC890`. 후보는 Rules를 변경하지 않음. `BASELINE_EXISTING_FAILURE` | 없음 |
+| `selectiveRcCompatibility.test.ts` — `RC compatibility uses the exact production Safe Delete V2 Rules` | FAIL | FAIL | 동일한 실제 Safe Delete V2 SHA `FEEAD1BFCE6CE2FBCFB7CD9A519F6EC1CA7381E2F98293D82ACC45CCDEFBC890`와 기대 SHA `5D7418D1948883ACA400F6BBBCAE027D9FD77A337CA3AAB7EA2869E1A8999487`의 불일치. `BASELINE_EXISTING_FAILURE` | 없음 |
+| `voucherIncomeUi.test.tsx` — `현재와 변경 후 소득구간을 출력하고 저장한다` | FAIL | FAIL | `documentAdd` spy 호출 횟수 0. 후보는 salary UI와 해당 테스트를 변경하지 않음. `BASELINE_EXISTING_FAILURE` | 없음 |
+| `voucherIncomeUi.test.tsx` — `이전 사유서를 수정해도 당시의 변경 전 구간을 보존한다` | FAIL | FAIL | `/2025-01-01 · 가상 이용자/` accessible button을 찾지 못함. 후보는 salary UI와 해당 테스트를 변경하지 않음. `BASELINE_EXISTING_FAILURE` | 없음 |
+
+이번 후보 diff에는 6개 실패 테스트 파일, `firestore.rules`, `package.json`, `vite.config.ts`가 포함되지 않았다. 테스트 삭제·skip·기대값 변경·운영 Rules 변경은 하지 않았다. 따라서 신규 회귀 0건이며, 기준선 실패는 배포 전 별도 정리가 필요하다.
+
+## FIX-B 업무 화면 디자인 포함 여부
+
+- `src/lib/appThemes.ts`에 업무 테마 6종이 실제 정의되어 있다: 동백 장미, 세이지 정원, 라벤더 오후, 따뜻한 카페, 편안한 오피스, 편안한 밤.
+- `src/components/AppThemePicker.tsx`가 Layout 헤더에 연결되어 있고 각 테마를 실제 선택할 수 있다.
+- `src/components/Layout.tsx`가 `app-theme-*` 클래스를 최상위 업무 layout에 적용하므로 Dashboard, 이용자·활동지원사·상담·매칭·대체인력·행사·KPI 등 업무 Route에 CSS 변수가 상속된다.
+- UID별 localStorage key로 계정별 분리되며, 새로고침 복원·계정 전환 재독립·storage 실패 fallback을 코드와 테스트로 확인했다.
+- 이번 보완에서 누락된 “기본 테마 복원” 버튼을 `AppThemePicker`에 추가했다. 복원 시 해당 UID 저장값을 삭제하고 기본 테마로 즉시 전환한다.
+- `:focus-visible`, 모바일 메뉴 위치, `prefers-reduced-motion`, 편안한 밤 테마의 foreground/muted/border 대비 토큰이 포함되어 있다.
+- 마음쉼터의 4종 테마는 `healing-theme-*`로 별도 관리되며 업무 테마와 독립된다.
+
+## FIX-C 실제 화면 범위
+
+공통 Layout·로그인 스타일·Dashboard 명언 카드·마음쉼터 구성은 코드와 production build로 확인했다. 업무 Route 전체 목록은 App/Layout에 등록되어 있으나, 실제 인증 세션으로 각 화면을 조작하는 Chromium 검증은 이번 실행에서 수행하지 못했다. 따라서 로그인, Dashboard, 이용자, 활동지원사, 상담, 매칭, 대체인력, 후보자 비교, 손글씨, 행사·교육, 입력폼, 결과 조회, 설정 화면은 `AUTHENTICATED BROWSER NOT RUN`으로 구분한다. 이미 적용된 공통 테마를 반복 디자인하지 않았고, 확인된 누락인 테마 복원 UI만 보완했다.
+
+## FIX-D 인증·권한 경계
+
+- 비로그인 상태는 `AuthenticatedApp`에서 Login으로 분기되어 보호 Route가 렌더링되지 않는다.
+- Firebase ID token claim이 `admin` 또는 `social_worker`가 아니면 업무 Layout에 진입하지 않는다.
+- `/healing`은 두 허용 역할이 이용할 수 있다.
+- `/healing/quotes`는 `QuoteAdmin` 내부에서 `role === "admin"`이 아니면 관리 화면 대신 권한 안내를 표시한다.
+- KPI 메뉴의 기존 `admin || social_worker` 경계를 유지했다.
+- 실제 Firebase 관리자/사회복지사 계정 및 로그아웃 후 브라우저 smoke test는 인증 세션 부재로 미검증이다. 합성 역할 단위 테스트와 코드 경계만 확인했으며 운영 인증 우회는 추가하지 않았다.
+
+## FIX-E 개인정보
+
+감정 체크인, 마음 비우기, 직무 상황, 에너지 점검, 퇴근 마음 정리, 게임·힐링 이용 기록은 React 메모리 상태로만 사용된다. 신규 Firestore 호출이나 외부 분석·UID 전송 경로는 후보 기능에 없다. localStorage는 테마·아바타·정원 설정에만 사용되며, 화면 안내 문구가 감정 데이터 비저장 정책과 일치한다.
+
+## FIX-F 운영 기능 보호
+
+후보 diff는 업무 화면의 기존 데이터 로직·Firebase Rules·Functions·workflow를 변경하지 않았다. `git diff ab21e1c..HEAD --name-only` 기준 실패 관련 업무 테스트, Rules, `package.json`, `vite.config.ts`가 후보에 없으며, 기존 상담·매칭·손글씨·행사·급여·KPI 코드의 후보 변경은 업무 테마/Layout 연결과 Dashboard 명언 카드 삽입 범위로 제한된다.
+
+## FIX-G/H 최종 상태
+
+- 후보 기능 보완 커밋: `999e336d19331191224937ac123e945a552a16e5` (`fix: add work theme reset control`)
+- 이 보고서 갱신 후 최종 HEAD는 최종 보고에서 확인한다.
+- 기준 `origin/main`: `ab21e1c21227d61d539f1b0538cd917e584b4526`
+- 원격 main은 동일 SHA이며 push하지 않았다.
+- GitHub Pages workflow는 `main` push에만 실행되므로 이번 로컬 커밋으로 실행되지 않았다. 실행 횟수 0회이며 Actions 비용 보호 상태는 GitHub 계정·조직 설정에 접근하지 않아 미확인이다.
+- 기존 운영 Pages SHA는 이전 확인값 `ab21e1c21227d61d539f1b0538cd917e584b4526` 기준이며, 이번 단계에서 운영 URL·Pages를 변경하지 않았다.
+- 후보 worktree는 보고서 커밋 후 clean 상태로 확인한다. 원본 `codex/heal-0-3` dirty 224행은 보존했다.
+
+## HEAL-RELEASE-1C 판정
+
+`HEAL-RELEASE-1C CONDITIONAL READY — LIVE AUTH SMOKE TEST PENDING`
+
+신규 회귀는 비교 검증에서 확인되지 않았고, 업무 테마 6종과 마음쉼터 테마 4종이 포함되었다. 다만 기준선 6개 실패는 그대로 남아 있고 실제 Firebase 인증 관리자/사회복지사 smoke test를 수행하지 않았으므로, 운영 배포 승인은 라이브 인증 확인과 기준선 실패의 별도 해소·승인 뒤로 제한한다.
