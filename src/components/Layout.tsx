@@ -5,6 +5,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import AppThemePicker from "@/components/AppThemePicker";
+import { readAppTheme, type AppThemeId } from "@/lib/appThemes";
 import { getAdjacentPath, getSwipeDirection, shouldIgnoreSwipeTarget, type SwipePoint } from "@/lib/swipeNavigation";
 
 type NavItem = { path: string; label: string; icon: string; href?: string };
@@ -44,6 +46,7 @@ const navGroups: NavGroup[] = [
     { path: "/event-forms", label: "행사·교육 신청", icon: "📋" },
     { path: "/case-management-scale", label: "사례관리 척도조사", icon: "📏", href: CASE_MANAGEMENT_SCALE_URL },
     { path: "/manual", label: "사용 매뉴얼", icon: "📘" },
+    { path: "/healing", label: "동백 마음쉼터", icon: "🌺" },
   ] },
 ];
 
@@ -57,13 +60,15 @@ const preloadPath = (path: string) => {
     "/counseling": () => import("@/pages/Counseling"), "/terminations": () => import("@/pages/Terminations"),
     "/handovers": () => import("@/pages/Handovers"), "/salary-changes": () => import("@/pages/SalaryChanges"),
     "/event-forms": () => import("@/pages/EventForms"), "/manual": () => import("@/pages/Manual"), "/kpi": () => import("@/pages/Kpi"),
+    "/healing": () => import("@/pages/Healing"), "/healing/quotes": () => import("@/pages/QuoteAdmin"),
   };
   const loader = loaders[path];
   if (loader) void loader();
 };
 
 const Layout = ({ children }: { children: React.ReactNode }) => {
-  const { logout, role } = useAuth();
+  const { logout, role, user } = useAuth();
+  const [appTheme, setAppTheme] = useState<AppThemeId>(() => readAppTheme(user?.uid));
   const canAccessKpiMenu = role === "admin" || role === "social_worker";
   const visibleNavGroups = navGroups.map((group) => ({ ...group, items: [...group.items] }));
   if (canAccessKpiMenu && KPI_APP_URL) {
@@ -82,6 +87,10 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
     setOpenGroup(null);
     mobileNav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [location.pathname]);
+
+  useEffect(() => {
+    setAppTheme(readAppTheme(user?.uid));
+  }, [user?.uid]);
 
   const handleTouchStart = (event: React.TouchEvent<HTMLElement>) => {
     touchStart.current = null;
@@ -164,7 +173,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <div className="app-layout min-h-[100dvh] min-w-0 flex flex-col bg-background">
+    <div className={cn("app-layout min-h-[100dvh] min-w-0 flex flex-col bg-background", `app-theme-${appTheme}`)}>
       <header className="sticky top-0 z-40 border-b border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -178,6 +187,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
             </nav>
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
+            <AppThemePicker accountId={user?.uid} theme={appTheme} onThemeChange={setAppTheme} />
             <InstallAppButton />
             <Button
               variant="ghost"

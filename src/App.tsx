@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, HashRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
@@ -41,6 +41,8 @@ const EventFormResults = lazyWithRetry(() => import("@/pages/EventFormResults"))
 const PublicEventForm = lazyWithRetry(() => import("@/pages/PublicEventForm"));
 const Kpi = lazyWithRetry(() => import("@/pages/Kpi"));
 const SubstituteSearch = lazyWithRetry(() => import("@/pages/SubstituteSearch"));
+const Healing = lazyWithRetry(() => import("@/pages/Healing"));
+const QuoteAdmin = lazyWithRetry(() => import("@/pages/QuoteAdmin"));
 
 const queryClient = new QueryClient();
 
@@ -85,6 +87,7 @@ const AuthenticatedApp = () => {
         <ErrorBoundary>
           <Routes>
             <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+            <Route path="/login" element={<Navigate to="/" replace />} />
             <Route path="/work-board" element={<ErrorBoundary><WorkBoard /></ErrorBoundary>} />
             <Route path="/users" element={<ErrorBoundary><UserManagement /></ErrorBoundary>} />
             <Route path="/workers" element={<ErrorBoundary><WorkerManagement /></ErrorBoundary>} />
@@ -102,6 +105,8 @@ const AuthenticatedApp = () => {
             <Route path="/event-forms/:formId/edit" element={<ErrorBoundary><EventFormEditor /></ErrorBoundary>} />
             <Route path="/event-forms/:formId/results" element={<ErrorBoundary><EventFormResults /></ErrorBoundary>} />
             <Route path="/kpi" element={<ErrorBoundary><Kpi /></ErrorBoundary>} />
+            <Route path="/healing" element={<ErrorBoundary><Healing /></ErrorBoundary>} />
+            <Route path="/healing/quotes" element={<ErrorBoundary><QuoteAdmin /></ErrorBoundary>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </ErrorBoundary>
