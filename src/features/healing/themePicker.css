@@ -1,0 +1,9 @@
+.healing-theme-picker { position:relative; z-index:3; }
+.healing-theme-picker summary { display:flex; align-items:center; gap:.4rem; cursor:pointer; list-style:none; border:1px solid rgba(199,134,152,.35); border-radius:999px; background:rgba(255,253,249,.88); padding:.45rem .75rem; color:#83666a; font-size:.78rem; font-weight:700; }
+.healing-theme-picker summary::-webkit-details-marker { display:none; }
+.healing-theme-panel { position:absolute; top:calc(100% + .5rem); right:0; width:min(21rem,calc(100vw - 2rem)); border:1px solid #ebcdd5; border-radius:1rem; background:#fffdf9; padding:.85rem; box-shadow:0 15px 30px rgba(105,84,79,.14); }
+.healing-theme-panel-title { margin:0 0 .65rem; color:#69544f; font-size:.85rem; font-weight:800; }
+.healing-theme-options { display:grid; gap:.45rem; }
+.healing-theme-option { display:flex; align-items:center; gap:.55rem; width:100%; border:1px solid #eee2dc; border-radius:.8rem; background:#fff; padding:.55rem; text-align:left; color:#69544f; }
+.healing-theme-option:hover,.healing-theme-option-active { border-color:#c78698; background:#fff4f4; }
+.healing-theme-option > span:first-child { font-size:1.35rem; }.healing-theme-option > span:nth-child(2) { display:grid; flex:1; gap:.1rem; }.healing-theme-option small { color:#9b817b; font-size:.7rem; }.healing-theme-remember { display:flex; gap:.4rem; align-items:center; margin-top:.75rem; color:#806d68; font-size:.72rem; }.healing-theme-storage-note { margin:.55rem 0 0; color:#a18d86; font-size:.68rem; line-height:1.5; }

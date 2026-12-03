@@ -49,6 +49,11 @@
     @apply bg-background text-foreground;
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
 @layer utilities {
@@ -65,6 +70,59 @@
     @apply text-lg font-semibold text-foreground mb-4;
   }
 }
+
+/* DONG100 UI-DESIGN-V2: the work app theme is scoped to Layout so Healing's
+   independent four-theme system keeps its existing variables and behavior. */
+.app-layout {
+  --background: 36 33% 97%;
+  --foreground: 160 13% 24%;
+  --card: 45 100% 99%;
+  --card-foreground: 160 13% 24%;
+  --popover: 45 100% 99%;
+  --popover-foreground: 160 13% 24%;
+  --primary: 348 38% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 143 16% 49%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 35 24% 93%;
+  --muted-foreground: 18 18% 42%;
+  --accent: 276 25% 88%;
+  --accent-foreground: 160 13% 24%;
+  --border: 25 18% 86%;
+  --input: 25 18% 82%;
+  --ring: 348 38% 48%;
+  --sidebar-background: 35 31% 95%;
+  --sidebar-foreground: 160 13% 24%;
+  --sidebar-primary: 348 38% 48%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 350 43% 91%;
+  --sidebar-accent-foreground: 348 38% 34%;
+  --sidebar-border: 25 18% 86%;
+  --sidebar-ring: 348 38% 48%;
+}
+.app-layout.app-theme-sage-garden { --background: 120 20% 96%; --card: 120 30% 99%; --primary: 143 16% 49%; --ring: 143 16% 49%; --muted: 112 20% 91%; --accent: 91 28% 86%; --sidebar-background: 112 20% 94%; --sidebar-accent: 112 30% 87%; --sidebar-accent-foreground: 143 25% 30%; }
+.app-layout.app-theme-lavender-bloom { --background: 270 24% 97%; --card: 270 35% 99%; --primary: 268 20% 52%; --ring: 268 20% 52%; --muted: 270 22% 93%; --accent: 276 25% 88%; --sidebar-background: 270 20% 94%; --sidebar-accent: 275 28% 89%; --sidebar-accent-foreground: 268 20% 34%; }
+.app-layout.app-theme-cozy-cafe { --background: 31 43% 96%; --card: 38 58% 99%; --primary: 24 36% 46%; --ring: 24 36% 46%; --muted: 31 32% 91%; --accent: 31 45% 86%; --sidebar-background: 30 33% 93%; --sidebar-accent: 29 43% 87%; --sidebar-accent-foreground: 24 36% 31%; }
+.app-layout.app-theme-clean-office { --background: 194 35% 97%; --card: 195 45% 99%; --primary: 195 43% 40%; --ring: 195 43% 40%; --muted: 194 27% 92%; --accent: 193 40% 86%; --sidebar-background: 194 29% 94%; --sidebar-accent: 193 40% 88%; --sidebar-accent-foreground: 195 43% 28%; }
+.app-layout.app-theme-comfortable-night { --background: 230 17% 13%; --foreground: 35 25% 93%; --card: 231 17% 18%; --card-foreground: 35 25% 93%; --popover: 231 17% 18%; --popover-foreground: 35 25% 93%; --primary: 348 38% 66%; --secondary: 143 20% 60%; --muted: 230 15% 24%; --muted-foreground: 35 13% 73%; --accent: 270 20% 30%; --accent-foreground: 35 25% 93%; --border: 230 15% 30%; --input: 230 15% 34%; --ring: 348 38% 66%; --sidebar-background: 230 18% 16%; --sidebar-foreground: 35 25% 93%; --sidebar-primary: 348 38% 66%; --sidebar-primary-foreground: 230 17% 13%; --sidebar-accent: 230 18% 25%; --sidebar-accent-foreground: 35 25% 93%; --sidebar-border: 230 15% 30%; --sidebar-ring: 348 38% 66%; }
+.app-layout .app-main { background: radial-gradient(circle at 100% 0%, hsl(var(--accent) / .32), transparent 28rem); }
+.app-theme-picker { position: relative; }
+.app-theme-trigger { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.25rem; padding: .45rem .7rem; border: 1px solid hsl(var(--border)); border-radius: 999px; color: hsl(var(--muted-foreground)); background: hsl(var(--card) / .8); cursor: pointer; font-size: .8rem; font-weight: 600; list-style: none; }
+.app-theme-trigger::-webkit-details-marker { display: none; }
+.app-theme-trigger:hover { color: hsl(var(--foreground)); border-color: hsl(var(--primary) / .45); background: hsl(var(--accent) / .45); }
+.app-theme-menu { position: absolute; right: 0; top: calc(100% + .55rem); z-index: 60; width: min(19rem, calc(100vw - 1.5rem)); padding: .65rem; border: 1px solid hsl(var(--border)); border-radius: 1rem; background: hsl(var(--card)); box-shadow: 0 16px 40px hsl(20 18% 25% / .18); }
+.app-theme-menu-title { margin: .25rem .4rem .5rem; color: hsl(var(--foreground)); font-size: .8rem; font-weight: 800; }
+.app-theme-option { display: flex; width: 100%; align-items: center; gap: .65rem; padding: .55rem; border: 1px solid transparent; border-radius: .75rem; background: transparent; color: hsl(var(--foreground)); text-align: left; cursor: pointer; }
+.app-theme-option:hover, .app-theme-option-selected { border-color: hsl(var(--primary) / .28); background: hsl(var(--accent) / .5); }
+.app-theme-option strong, .app-theme-option small { display: block; }
+.app-theme-option strong { font-size: .78rem; }
+.app-theme-option small { margin-top: .12rem; color: hsl(var(--muted-foreground)); font-size: .68rem; }
+.app-theme-swatches { display: inline-flex; flex: none; overflow: hidden; width: 2.1rem; height: 2.1rem; border-radius: .65rem; box-shadow: inset 0 0 0 1px hsl(var(--border)); }
+.app-theme-swatches i { flex: 1; }
+.app-theme-note { margin: .5rem .4rem .25rem; color: hsl(var(--muted-foreground)); font-size: .68rem; }
+.app-layout .app-main > div > :where(.rounded-lg, .rounded-xl, .rounded-2xl) { border-color: hsl(var(--border) / .82); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+@media (max-width: 639px) { .app-theme-menu { position: fixed; right: .75rem; top: 4.2rem; } .app-theme-trigger { padding-inline: .6rem; } }
 
 
 @media print {
@@ -91,3 +149,8 @@
   [role="dialog"] h2 { padding-right: 1.5rem; line-height: 1.4; }
   .app-main p, .app-main dd, [role="dialog"] dd { overflow-wrap: anywhere; }
 }
+
+.dongbaek-login-shell { min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,440px); align-items:center; gap:clamp(2rem,8vw,7rem); padding:clamp(1.5rem,6vw,6rem); background:radial-gradient(circle at 20% 15%,#ebcdd5 0,transparent 32%),linear-gradient(135deg,#f8f2ed,#f3f0f8); color:#69544f; }
+.dongbaek-login-welcome { max-width:34rem; padding:clamp(1rem,4vw,3rem); }.dongbaek-login-flower { display:grid; place-items:center; width:4.5rem; height:4.5rem; margin-bottom:1.5rem; border-radius:50%; background:#fffdf9; box-shadow:0 12px 28px rgba(199,134,152,.22); font-size:2.4rem; }.dongbaek-login-welcome p { margin:0 0 .75rem; color:#b36d82; font-size:.9rem; font-weight:800; }.dongbaek-login-welcome h2 { margin:0; color:#69544f; font-size:clamp(2rem,4vw,3.7rem); line-height:1.25; letter-spacing:-.06em; }.dongbaek-login-welcome > span:last-child { display:block; margin-top:1.25rem; color:#8d7770; }
+.dongbaek-login-card { width:100%; border:1px solid rgba(199,134,152,.25); border-radius:1.75rem; background:rgba(255,253,249,.92); box-shadow:0 22px 55px rgba(105,84,79,.12); }.dongbaek-login-card .text-foreground { color:#69544f; }.dongbaek-login-privacy { margin-top:.85rem; color:#9b817b; font-size:.72rem; }
+@media (max-width:760px) { .dongbaek-login-shell { grid-template-columns:1fr; gap:1rem; padding:1.25rem; }.dongbaek-login-welcome { padding:1rem .5rem 0; text-align:center; }.dongbaek-login-flower { margin:0 auto 1rem; }.dongbaek-login-welcome h2 { font-size:2rem; }.dongbaek-login-card { max-width:30rem; margin:0 auto; } }

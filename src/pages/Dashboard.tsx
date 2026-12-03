@@ -12,6 +12,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 import { getPersonDetailPath, isWithinRecentMonths, parseDateValue } from "@/lib/dashboardStats";
 import { getUserStatusBadgeClass, getWorkerOperationalStatus } from "@/lib/statusLifecycle";
 import dongbaekCenterLogo from "@/assets/dongbaek-center-logo.png";
+import { DailyQuoteCard } from "@/features/healing/DailyQuoteCard";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -147,6 +148,8 @@ const Dashboard = () => {
           <p className="text-sm font-medium text-primary sm:text-base">오늘도 행복한 하루를~</p>
         </div>
       </div>
+
+      <DailyQuoteCard />
       
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="stat-card border-l-4 border-l-primary cursor-pointer hover:bg-muted/50 transition-colors" onClick={() => navigate("/users?status=서비스중")}>
