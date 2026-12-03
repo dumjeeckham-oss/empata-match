@@ -2,7 +2,9 @@ import { getAvatarItem, type AvatarConfig } from "./avatar";
 import characterImage from "@/assets/dongbaek-character-transparent.png";
 import "./avatar.css";
 
-const layerCategories = ["background", "outfit", "expression", "glasses", "hat", "accessory", "hand", "companion", "effect"] as const;
+// The official character asset already contains its face. Keep expression choices
+// in the config/UI, but do not draw temporary emoji layers over the official face.
+const layerCategories = ["background", "outfit", "glasses", "hat", "accessory", "hand", "companion", "effect"] as const;
 
 export function AvatarDisplay({ config, size = "large" }: { config: AvatarConfig; size?: "small" | "large" }) {
   const background = getAvatarItem("background", config.items.background);
