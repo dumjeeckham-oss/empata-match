@@ -3062,6 +3062,22 @@ const UserManagement = () => {
                     <div><p className="text-sm text-muted-foreground">장애유형</p><p className="font-medium">{[detailTarget.disabilityType, detailTarget.secondaryDisabilityType].filter(Boolean).join(" / ") || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">지원 종류</p><p className="font-medium">{joinNonEmpty(detailTarget.supportTypes || [])}</p></div>
                     <div><p className="text-sm text-muted-foreground">바우처 구간</p><p className="font-medium">{formatVoucherTier(detailTarget)}</p></div>
+                    {(detailTarget.voucherChangeHistory || []).length > 0 && <div className="md:col-span-3 rounded-md border bg-muted/20 p-3">
+                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold">바우처 변경 이력</p>
+                        <p className="text-xs text-muted-foreground">현재 구간·소득은 가장 최근 적용된 변경 후 값입니다.</p>
+                      </div>
+                      <div className="max-h-40 space-y-2 overflow-y-auto">
+                        {[...(detailTarget.voucherChangeHistory || [])].sort((a, b) => String(b.changeDate || "").localeCompare(String(a.changeDate || ""))).map((entry) => (
+                          <div key={entry.documentId || entry.id} className="rounded border bg-background px-3 py-2 text-sm">
+                            <span className="mr-2 text-xs text-muted-foreground">{entry.changeDate || "적용일 미등록"}</span>
+                            <span>{formatVoucherTier({ voucherTier: entry.previousTier, voucherTierLabel: entry.previousTierLabel, voucherIncomeType: entry.previousIncomeType }, "이전 정보 미등록")} ({entry.previousHours || 0}시간)</span>
+                            <span className="mx-2 text-muted-foreground">→</span>
+                            <span className="font-semibold text-primary">{formatVoucherTier({ voucherTier: entry.nextTier, voucherTierLabel: entry.nextTierLabel, voucherIncomeType: entry.nextIncomeType }, "변경 정보 미등록")} ({entry.nextHours || 0}시간)</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>}
                     <div><p className="text-sm text-muted-foreground">서비스 시작일 / 해지일</p><p className="font-medium">{joinNonEmpty([detailTarget.serviceStartDate, detailTarget.resignationDate])}</p></div>
                     <div className="md:col-span-2"><p className="text-sm text-muted-foreground">주소</p><p className="font-medium">{detailTarget.address || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">거주자</p><p className="font-medium">{detailTarget.livingWith || "미등록"}</p></div>
