@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Clock3, Copy, Eye, Heart, Leaf, LockKeyhole, Pause, Play, RotateCcw, Send, ShieldCheck, Sparkles, Wind, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,16 @@ const tabLabels: Record<HealingTab, string> = { home: "마음쉼터 홈", rest: 
 
 function formatTime(seconds: number) {
   return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+}
+
+function speakHealingMessage(message: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = "ko-KR";
+  utterance.rate = 0.95;
+  utterance.volume = 0.8;
+  window.speechSynthesis.speak(utterance);
 }
 
 function useSessionTimer(totalSeconds: number, onDone?: () => void) {
@@ -82,12 +92,33 @@ function Breathing({ reducedMotion }: { reducedMotion: boolean }) {
 export function Rest({ reducedMotion, onRelease }: { reducedMotion: boolean; onRelease: () => void }) {
   const [mode, setMode] = useState<"breath" | "stretch" | "eyes">("breath");
   const [stretchIndex, setStretchIndex] = useState(0);
-  const eyeTimer = useSessionTimer(20);
+  const announceEyeDone = useCallback(() => speakHealingMessage("눈 휴식이 끝났어요. 천천히 눈을 뜨고 준비되면 화면을 다시 바라보세요."), []);
+  const eyeTimer = useSessionTimer(20, announceEyeDone);
   const stretch = stretchCards[stretchIndex];
+  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
+  useEffect(() => {
+    if (mode !== "eyes") {
+      window.speechSynthesis?.cancel();
+      return;
+    }
+    if (eyeTimer.running && [15, 10, 5, 4, 3, 2, 1].includes(eyeTimer.remaining)) speakHealingMessage(`${eyeTimer.remaining}초 남았어요.`);
+  }, [eyeTimer.remaining, eyeTimer.running, mode]);
+  const startEyes = () => {
+    speakHealingMessage("눈을 감고 편안히 쉬세요. 20초 동안 남은 시간을 음성으로 알려드릴게요.");
+    eyeTimer.start();
+  };
+  const pauseEyes = () => {
+    eyeTimer.pause();
+    speakHealingMessage("잠시 멈췄어요. 다시 시작하면 남은 시간을 이어서 알려드릴게요.");
+  };
+  const resetEyes = () => {
+    window.speechSynthesis?.cancel();
+    eyeTimer.reset();
+  };
   return <QuietCard><div className="mb-5 flex flex-wrap gap-2">{[["breath", "편안한 호흡"], ["stretch", "사무실 스트레칭"], ["eyes", "눈 휴식 20초"]].map(([value, label]) => <Button key={value} size="sm" variant={mode === value ? "default" : "outline"} onClick={() => setMode(value as typeof mode)}>{label}</Button>)}</div>
     {mode === "breath" && <Breathing reducedMotion={reducedMotion} />}
     {mode === "stretch" && <div className="space-y-5"><div><p className="healing-eyebrow">{stretch.duration} · 통증 없는 범위에서</p><h2 className="healing-title">{stretch.title}</h2></div><ol className="healing-step-list">{stretch.steps.map((step) => <li key={step}><span><Check className="h-4 w-4" /></span>{step}</li>)}</ol><div className="flex justify-between gap-2"><Button variant="outline" onClick={() => setStretchIndex((stretchIndex + stretchCards.length - 1) % stretchCards.length)}><ArrowLeft /> 이전 동작</Button><Button onClick={() => setStretchIndex((stretchIndex + 1) % stretchCards.length)}>다음 동작 <ArrowRight /></Button></div></div>}
-    {mode === "eyes" && <div className="healing-eyes-stage"><Eye className="h-10 w-10" /><h2 className="healing-title">화면에서 잠깐 눈을 떼요</h2><p className="healing-muted">먼 곳을 바라보며 눈을 편안하게 쉬게 해주세요.</p><strong className="text-3xl text-[#315D4C]">{eyeTimer.remaining}초</strong><div className="flex justify-center gap-2"><Button onClick={eyeTimer.running ? eyeTimer.pause : eyeTimer.start}>{eyeTimer.running ? "잠시 멈춤" : "시작"}</Button><Button variant="outline" onClick={eyeTimer.reset}>다시 시작</Button></div></div>}
+    {mode === "eyes" && <div className={cn("healing-eyes-stage", eyeTimer.running && "healing-eyes-stage-resting")} role="status" aria-live="polite"><Eye className="h-10 w-10" aria-hidden="true" /><h2 className="healing-title">{eyeTimer.running ? "눈을 감고 쉬어요" : "화면에서 잠깐 눈을 떼요"}</h2><p className="healing-muted">{eyeTimer.running ? "화면을 보지 않아도 음성으로 남은 시간을 알려드려요." : "시작을 누른 뒤 눈을 감고 편안히 쉬어보세요."}</p><strong className="text-3xl text-[#315D4C]">{eyeTimer.remaining}초</strong><div className="flex justify-center gap-2"><Button onClick={eyeTimer.running ? pauseEyes : startEyes}>{eyeTimer.running ? "잠시 멈춤" : "시작"}</Button><Button variant="outline" onClick={resetEyes}>다시 시작</Button></div><p className="text-xs text-muted-foreground">음성 안내를 원하지 않으면 기기의 미디어 음량을 낮춰주세요.</p></div>}
     <button className="healing-soft-link mt-6" onClick={onRelease}>마음에 남은 이야기도 잠깐 내려놓아 볼까요? <ArrowRight className="h-4 w-4" /></button>
   </QuietCard>;
 }

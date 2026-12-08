@@ -1,6 +1,7 @@
 export type AvatarCategory = "hat" | "glasses" | "outfit" | "accessory" | "hand" | "expression" | "background" | "companion" | "effect";
 export type AvatarItem = { id: string; label: string; category: AvatarCategory; visual: string; layer: number; assetStatus?: "temporary" | "official" };
-export type AvatarConfig = { name: string; items: Partial<Record<AvatarCategory, string>>; saved: boolean };
+export type AvatarTransform = { x: number; y: number; scale: number };
+export type AvatarConfig = { name: string; items: Partial<Record<AvatarCategory, string>>; transforms: Record<string, AvatarTransform>; saved: boolean };
 
 export const AVATAR_STORAGE_PREFIX = "dong100-healing-avatar-v1:";
 export const AVATAR_UPDATED_EVENT = "dong100-avatar-updated";
@@ -23,9 +24,13 @@ export const avatarCategories: Array<{ id: AvatarCategory; label: string }> = [
   { id: "hat", label: "모자" }, { id: "glasses", label: "안경" }, { id: "outfit", label: "의상" }, { id: "accessory", label: "액세서리" }, { id: "hand", label: "손 소품" }, { id: "expression", label: "표정" }, { id: "background", label: "배경" }, { id: "companion", label: "동반 친구" }, { id: "effect", label: "장식 효과" },
 ];
 
-export const defaultAvatarConfig = (): AvatarConfig => ({ name: "나의 동백이", items: { background: "garden", expression: "smile" }, saved: false });
+const defaultTransforms: Record<Exclude<AvatarCategory, "background">, AvatarTransform> = {
+  hat: { x: 50, y: 18, scale: 1 }, glasses: { x: 50, y: 42, scale: 1 }, outfit: { x: 36, y: 70, scale: 1 }, accessory: { x: 78, y: 30, scale: 1 }, hand: { x: 80, y: 65, scale: 1 }, expression: { x: 50, y: 42, scale: 1 }, companion: { x: 84, y: 78, scale: 1 }, effect: { x: 80, y: 18, scale: 1 },
+};
+export const getDefaultAvatarTransform = (category: AvatarCategory): AvatarTransform => defaultTransforms[category as Exclude<AvatarCategory, "background">] || { x: 50, y: 50, scale: 1 };
+export const defaultAvatarConfig = (): AvatarConfig => ({ name: "나의 동백이", items: { background: "garden", expression: "smile" }, transforms: {}, saved: false });
 export const getAvatarStorageKey = (accountId?: string) => `${AVATAR_STORAGE_PREFIX}${accountId || "guest"}`;
-export function readAvatarConfig(accountId?: string): AvatarConfig { try { const raw = window.localStorage.getItem(getAvatarStorageKey(accountId)); if (!raw) return defaultAvatarConfig(); const parsed = JSON.parse(raw) as Partial<AvatarConfig>; return { ...defaultAvatarConfig(), ...parsed, items: { ...defaultAvatarConfig().items, ...(parsed.items || {}) } }; } catch { return defaultAvatarConfig(); } }
-export function saveAvatarConfig(accountId: string | undefined, config: AvatarConfig) { try { window.localStorage.setItem(getAvatarStorageKey(accountId), JSON.stringify({ name: config.name, items: config.items, saved: true })); window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT)); } catch { /* session continues when storage is unavailable */ } }
+export function readAvatarConfig(accountId?: string): AvatarConfig { try { const raw = window.localStorage.getItem(getAvatarStorageKey(accountId)); if (!raw) return defaultAvatarConfig(); const parsed = JSON.parse(raw) as Partial<AvatarConfig>; return { ...defaultAvatarConfig(), ...parsed, items: { ...defaultAvatarConfig().items, ...(parsed.items || {}) }, transforms: { ...(parsed.transforms || {}) } }; } catch { return defaultAvatarConfig(); } }
+export function saveAvatarConfig(accountId: string | undefined, config: AvatarConfig) { try { window.localStorage.setItem(getAvatarStorageKey(accountId), JSON.stringify({ name: config.name, items: config.items, transforms: config.transforms, saved: true })); window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT)); } catch { /* session continues when storage is unavailable */ } }
 export function clearAvatarConfig(accountId?: string) { try { window.localStorage.removeItem(getAvatarStorageKey(accountId)); window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT)); } catch { /* optional storage */ } }
 export const getAvatarItem = (category: AvatarCategory, id?: string) => avatarItems.find((item) => item.category === category && item.id === id);

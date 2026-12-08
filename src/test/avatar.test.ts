@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { avatarItems, clearAvatarConfig, defaultAvatarConfig, getAvatarStorageKey, readAvatarConfig, saveAvatarConfig } from "@/features/healing/avatar";
+import { avatarItems, clearAvatarConfig, defaultAvatarConfig, getAvatarStorageKey, getDefaultAvatarTransform, readAvatarConfig, saveAvatarConfig } from "@/features/healing/avatar";
 
 describe("HEAL avatar", () => {
   beforeEach(() => window.localStorage.clear());
@@ -18,5 +18,12 @@ describe("HEAL avatar", () => {
     expect(window.localStorage.getItem(getAvatarStorageKey("account-a"))).toContain("flower-crown");
     clearAvatarConfig("account-a");
     expect(readAvatarConfig("account-a").name).toBe("나의 동백이");
+  });
+
+  it("persists per-item position and size without mixing accounts", () => {
+    const config = { ...defaultAvatarConfig(), transforms: { hat: getDefaultAvatarTransform("hat"), beret: { x: 22, y: 31, scale: 1.4 } } };
+    saveAvatarConfig("account-a", config);
+    expect(readAvatarConfig("account-a").transforms.beret).toEqual({ x: 22, y: 31, scale: 1.4 });
+    expect(readAvatarConfig("account-b").transforms.beret).toBeUndefined();
   });
 });
