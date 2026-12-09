@@ -52,6 +52,19 @@ export function FormattedTextEditor({ value, onChange, label, placeholder }: Pro
     if (editor && selection?.rangeCount && editor.contains(selection.anchorNode)) savedRange.current = selection.getRangeAt(0).cloneRange();
   };
 
+  const restoreSelectedText = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = savedRange.current;
+    if (!editor || !selection || !range || range.collapsed) return false;
+    const anchor = range.commonAncestorContainer;
+    if (anchor !== editor && !editor.contains(anchor)) return false;
+    editor.focus();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  };
+
   const commit = () => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -62,20 +75,13 @@ export function FormattedTextEditor({ value, onChange, label, placeholder }: Pro
   };
 
   const applyBold = () => {
-    editorRef.current?.focus();
+    if (!restoreSelectedText()) return;
     document.execCommand("bold");
     commit();
   };
 
   const applyColor = (color: string) => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    editor.focus();
-    const selection = window.getSelection();
-    if (savedRange.current && selection) {
-      selection.removeAllRanges();
-      selection.addRange(savedRange.current);
-    }
+    if (!editorRef.current || !restoreSelectedText()) return;
     document.execCommand("foreColor", false, color);
     commit();
   };
