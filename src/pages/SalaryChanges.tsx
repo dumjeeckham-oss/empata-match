@@ -19,6 +19,7 @@ import { formatVoucherTier, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 import { WeeklySchedulePicker, WEEKLY_SCHEDULE_COLORS } from "@/components/WeeklySchedulePicker";
 import { formatServiceScheduleOverview } from "@/lib/serviceSchedule";
+import { FormattedTextEditor, sanitizeFormattedHtml } from "@/components/FormattedTextEditor";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONFIRMATIONS = ["활동지원 급여제공계획서 변경 등록", "이용자에게 급여제공계획서 변경 설명", "기타 등록"];
@@ -148,6 +149,7 @@ type Draft = {
   writtenDate: string;
   requiredWorkerId: string;
   requiredSchedule: WeeklySchedule[];
+  scheduleNote: string;
 };
 
 const emptyDraft: Draft = {
@@ -179,6 +181,7 @@ const emptyDraft: Draft = {
   writtenDate: today,
   requiredWorkerId: "",
   requiredSchedule: [],
+  scheduleNote: "",
 };
 
 export default function SalaryChanges() {
@@ -451,6 +454,7 @@ export default function SalaryChanges() {
       writtenDate: documentItem.writtenDate,
       requiredWorkerId: documentItem.requiredWorkerId || "",
       requiredSchedule: documentItem.requiredSchedule || [],
+      scheduleNote: documentItem.scheduleNote || "",
     });
     setEditingDocumentId(documentItem.id);
     setStarted(true);
@@ -548,6 +552,7 @@ export default function SalaryChanges() {
         requiredWorkerId: draft.requiredWorkerId || undefined,
         requiredWorkerName: workers.find((worker) => worker.id === draft.requiredWorkerId)?.name,
         requiredSchedule: draft.requiredWorkerId ? draft.requiredSchedule : undefined,
+        scheduleNote: draft.scheduleNote.trim() || undefined,
         contractPeriodId: targetContractPeriod?.id || editingDocument?.contractPeriodId,
         contractPeriodStartDate: targetContractPeriod?.startDate || editingDocument?.contractPeriodStartDate,
         contractPeriodEndDate: targetContractPeriod?.endDate ?? editingDocument?.contractPeriodEndDate,
@@ -703,7 +708,7 @@ export default function SalaryChanges() {
 
   return (
     <div className="space-y-5">
-      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; height: 281mm; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { flex: 0 0 auto; margin-bottom: 2mm !important; } .salary-print h2 { font-size: 19pt; } .salary-print table { flex: 1 1 auto; height: 100%; table-layout: fixed; font-size: 9pt; line-height: 1.2; } .salary-print tbody { height: 100%; } .salary-print tbody tr:nth-child(1) { height: 6%; } .salary-print tbody tr:nth-child(2) { height: 6%; } .salary-print tbody tr:nth-child(3) { height: 6%; } .salary-print tbody tr:nth-child(4) { height: 8%; } .salary-print tbody tr:nth-child(5) { height: 8%; } .salary-print tbody tr:nth-child(6) { height: 18%; } .salary-print tbody tr:nth-child(7) { height: 8%; } .salary-print tbody tr:nth-child(8) { height: 9%; } .salary-print tbody tr:nth-child(9) { height: 9%; } .salary-print tbody tr:nth-child(10) { height: 12%; } .salary-print tbody tr:nth-child(11) { height: 7%; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { flex: 0 0 auto; margin-top: 3mm !important; } .salary-print .salary-logo { flex: 0 0 auto; margin-top: 3mm !important; height: 12mm !important; } .no-print { display: none !important; } }'}</style>
+      <style>{'@media print { @page { size: A4 portrait; margin: 8mm; } body * { visibility: hidden; } .salary-print, .salary-print * { visibility: visible; } .salary-print { position: absolute; top: 0; left: 50%; width: 194mm; height: 281mm; display: flex; flex-direction: column; padding: 0 !important; margin: 0 !important; box-sizing: border-box; font-size: 9pt; line-height: 1.18; transform: translateX(-50%) scale(var(--salary-print-scale, 1)); transform-origin: top center; } .salary-print header { flex: 0 0 auto; margin-bottom: 2mm !important; } .salary-print h2 { font-size: 19pt; } .salary-print table { flex: 1 1 auto; height: 100%; table-layout: fixed; font-size: 9pt; line-height: 1.2; } .salary-print tbody { height: 100%; } .salary-print tbody tr:nth-child(1) { height: 6%; } .salary-print tbody tr:nth-child(2) { height: 6%; } .salary-print tbody tr:nth-child(3) { height: 6%; } .salary-print tbody tr:nth-child(4) { height: 8%; } .salary-print tbody tr:nth-child(5) { height: 8%; } .salary-print tbody tr:nth-child(6) { height: 18%; } .salary-print tbody tr:nth-child(7) { height: 8%; } .salary-print tbody tr:nth-child(8) { height: 9%; } .salary-print tbody tr:nth-child(9) { height: 9%; } .salary-print tbody tr:nth-child(10) { height: 12%; } .salary-print tbody tr:nth-child(11) { height: 7%; } .salary-print tbody tr:nth-child(-n+3) td, .salary-print tbody tr:nth-child(-n+3) th { text-align: center; } .salary-print td, .salary-print th { vertical-align: middle; padding: 1.5mm !important; } .salary-print table, .salary-print tr, .salary-print td, .salary-print th { break-inside: avoid; page-break-inside: avoid; } .salary-print .salary-signature { flex: 0 0 auto; margin-top: 3mm !important; } .salary-print .salary-logo { flex: 0 0 auto; margin-top: 3mm !important; height: 12mm !important; } .no-print { display: none !important; } }'}</style>
       <div className="no-print flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">급여변경 사유서</h1>
@@ -853,11 +858,12 @@ export default function SalaryChanges() {
                 </p>
                 <WeeklySchedulePicker value={draft.requiredSchedule} onChange={(requiredSchedule) => setDraft((item) => ({ ...item, requiredSchedule }))} />
               </div> : <p className="mt-2 text-sm text-muted-foreground">현재 담당 활동지원사를 선택하면 요일과 시간을 입력할 수 있습니다.</p>}
+              <div className="mt-3"><Label htmlFor="salary-schedule-note">필요 요일 및 시간 의견</Label><Textarea id="salary-schedule-note" value={draft.scheduleNote} onChange={(event) => setDraft((item) => ({ ...item, scheduleNote: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (scheduleNote) => setDraft((item) => ({ ...item, scheduleNote })))} placeholder="필요 요일 및 시간에 대한 의견을 입력하세요. 작성한 의견은 출력물에 표시됩니다." /></div>
             </div>
             <div className="md:col-span-2"><Label>상담내역</Label><Textarea value={draft.counselingNotes} onChange={(event) => setDraft((item) => ({ ...item, counselingNotes: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, counselingNotes: value })))} /><SpellCheckButton value={draft.counselingNotes} onApply={(value) => setDraft((item) => ({ ...item, counselingNotes: value }))} /></div>
             <div className="md:col-span-2"><Label>급여변경 사유</Label><Textarea id="salary-change-reason" value={draft.changeReason} onChange={(event) => setDraft((item) => ({ ...item, changeReason: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, changeReason: value })))} /><SpellCheckButton value={draft.changeReason} onApply={(value) => setDraft((item) => ({ ...item, changeReason: value }))} /></div>
-            <div className="md:col-span-2"><Label>급여제공 현재내역</Label><Textarea aria-label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, currentSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, currentSupportDetail: value })))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
-            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{CHANGE_SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Label className="mt-2 block">급여제공 변경내역</Label><Textarea aria-label="급여제공 변경내역" placeholder="변경 내용을 입력하거나 붙여넣으세요." value={draft.nextSupportDetail} onChange={(event) => setDraft((item) => ({ ...item, nextSupportDetail: event.target.value }))} onPaste={(event) => pasteWithoutQuotes(event, (value) => setDraft((item) => ({ ...item, nextSupportDetail: value })))} /></div>
+            <div className="md:col-span-2"><Label>급여제공 현재내역</Label><FormattedTextEditor label="급여제공 현재내역" value={draft.currentSupportDetail} onChange={(currentSupportDetail) => setDraft((item) => ({ ...item, currentSupportDetail }))} placeholder="현재 제공 중인 급여 내용을 입력하거나 붙여넣으세요." /></div>
+            <div className="md:col-span-2"><Label>변경 후 지원종류</Label><div className="flex flex-wrap gap-3">{CHANGE_SUPPORT_TYPES.map((type) => <label key={type} className="flex items-center gap-2"><Checkbox checked={draft.nextSupportTypes.includes(type)} onCheckedChange={() => toggleSupport(type)} />{type}</label>)}</div><Label className="mt-2 block">급여제공 변경내역</Label><FormattedTextEditor label="급여제공 변경내역" value={draft.nextSupportDetail} onChange={(nextSupportDetail) => setDraft((item) => ({ ...item, nextSupportDetail }))} placeholder="변경 내용을 입력하거나 붙여넣으세요." /></div>
             <div><Label>담당자(현재 전담인력)</Label><Select value={draft.staffId || "none"} onValueChange={(id) => setDraft((item) => ({ ...item, staffId: id === "none" ? "" : id }))} disabled={staffLoading || Boolean(staffError)}><SelectTrigger aria-label="담당자(현재 전담인력)"><SelectValue placeholder={staffLoading ? "명단 불러오는 중" : "전담인력 선택"} /></SelectTrigger><SelectContent><SelectItem value="none">선택해 주세요</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.id}>{person.role} {person.name}</SelectItem>)}</SelectContent></Select>{staffLoading && <p className="mt-1 text-xs text-muted-foreground">현재 전담인력 명단을 불러오고 있습니다.</p>}{staffError && <p className="mt-1 text-xs text-destructive">전담인력 명단을 불러오지 못했습니다. 다시 접속한 뒤 확인해 주세요.</p>}</div>
             <div><Label>작성일자</Label><Input type="date" value={draft.writtenDate} onChange={(event) => setDraft((item) => ({ ...item, writtenDate: event.target.value }))} /></div>
             <div className="md:col-span-2 flex flex-wrap gap-3">{CONFIRMATIONS.map((item) => <label key={item} className="flex items-center gap-2"><Checkbox checked={draft.confirmations.includes(item)} onCheckedChange={() => toggleConfirmation(item)} />{item}</label>)}</div>
@@ -871,7 +877,7 @@ export default function SalaryChanges() {
             </header>
             <table className="w-full border-collapse text-[12px] leading-relaxed">
               <tbody>
-                <tr><th className="w-20 border border-black p-2" rowSpan={3}>이용자<br/>기본정보</th><th className="border border-black p-2">성명</th><td className="border border-black p-2">{selectedUser.name}</td><th className="border border-black p-2">생년월일</th><td className="border border-black p-2">{selectedUser.birthDate || "-"}</td><th className="border border-black p-2">성별</th><td className="border border-black p-2">{selectedUser.gender}</td></tr>
+            <tr><th className="w-20 border border-black p-2" rowSpan={3}>이용자<br/>기본정보</th><th className="border border-black p-2">성명</th><td className="border border-black p-2">{selectedUser.name}</td><th className="border border-black p-2">생년월일</th><td className="border border-black p-2">{selectedUser.birthDate || "-"}</td><th className="border border-black p-2">성별</th><td className="border border-black p-2">{selectedUser.gender}</td></tr>
                 <tr><th className="border border-black p-2">연락처</th><td className="border border-black p-2">{selectedUser.phone}</td><th className="border border-black p-2">장애유형</th><td className="border border-black p-2">{[selectedUser.disabilityType, selectedUser.secondaryDisabilityType].filter(Boolean).join(" / ")}</td><th className="border border-black p-2">장애정도</th><td className="border border-black p-2">{selectedUser.disabilityDegree || "-"}</td></tr>
                 <tr><th className="border border-black p-2">주소</th><td className="border border-black p-2" colSpan={5}>{selectedUser.address || "-"}</td></tr>
                 <tr><th className="border border-black p-2">서비스<br/>구간(시간)</th><th className="border border-black p-2">현재</th><td className="border border-black p-2" colSpan={2}>{currentTierForDraft} / {currentHours}시간<br/>{draft.previousProvinceAdditionalName || "시도 추가지원"} {draft.previousProvinceAdditionalHours}시간 · {draft.previousCityAdditionalName || "시군구 추가지원"} {draft.previousCityAdditionalHours}시간</td><th className="border border-black p-2">변경 후</th><td className="border border-black p-2" colSpan={2}>{nextTier} / {draft.nextHours}시간<br/>{draft.nextProvinceAdditionalName || "시도 추가지원"} {draft.nextProvinceAdditionalHours}시간 · {draft.nextCityAdditionalName || "시군구 추가지원"} {draft.nextCityAdditionalHours}시간</td></tr>
@@ -882,11 +888,12 @@ export default function SalaryChanges() {
                     const color = WEEKLY_SCHEDULE_COLORS[entry.workerIndex % WEEKLY_SCHEDULE_COLORS.length];
                     return <div key={entry.id}><span className="font-bold" style={{ color: color.cell }}>● {entry.name}{isChangedWorker ? " (변경 후)" : ""}</span>　{formatServiceScheduleOverview(schedule)}</div>;
                   })}</div> : draft.requiredWorkerId ? <><span className="font-bold" style={{ color: WEEKLY_SCHEDULE_COLORS[Math.max(0, eligibleWorkerIds.indexOf(draft.requiredWorkerId)) % WEEKLY_SCHEDULE_COLORS.length].cell }}>● {workers.find((worker) => worker.id === draft.requiredWorkerId)?.name || "활동지원사"} (변경 후)</span><br />{formatServiceScheduleOverview(draft.requiredSchedule)}</> : "-"}
+                  {draft.scheduleNote.trim() && <div className="mt-2 border-t border-dashed border-black pt-1 text-left"><strong>의견:</strong> <span className="whitespace-pre-wrap">{draft.scheduleNote}</span></div>}
                 </td></tr>
                 <tr><th className="border border-black p-2">상담내역</th><td className="min-h-24 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.counselingNotes || " "}</td></tr>
                 <tr><th className="border border-black p-2">급여변경사유</th><td className="min-h-16 whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.changeReason || " "}</td></tr>
-                <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.currentSupportDetail || "-"}</td></tr>
-                <tr><th className="border border-black p-2">급여제공<br/>변경내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}>{draft.nextSupportTypes.join(", ")}{draft.nextSupportDetail ? "\n" + draft.nextSupportDetail : ""}</td></tr>
+                <tr><th className="border border-black p-2">급여제공<br/>현재내역</th><td className="whitespace-pre-wrap border border-black p-2" colSpan={6}><div dangerouslySetInnerHTML={{ __html: sanitizeFormattedHtml(draft.currentSupportDetail) || "-" }} /></td></tr>
+                <tr><th className="border border-black p-2">급여제공<br/>변경내역</th><td className="whitespace-pre-wrap border border-black p-2 text-red-600" colSpan={6}><div>{draft.nextSupportTypes.join(", ")}</div>{draft.nextSupportDetail && <div dangerouslySetInnerHTML={{ __html: sanitizeFormattedHtml(draft.nextSupportDetail) }} />}</td></tr>
                 <tr><th className="border border-black p-2">확인 사항</th><td className="border border-black p-2" colSpan={6}>{CONFIRMATIONS.map((item) => <div key={item}>{draft.confirmations.includes(item) ? "☑" : "☐"} {item}</div>)}</td></tr>
                 <tr><th className="border border-black p-2">급여변경<br/>적용일</th><td className="border border-black p-2" colSpan={6}>{draft.effectiveDate} 부터</td></tr>
               </tbody>

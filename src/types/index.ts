@@ -419,6 +419,8 @@ export interface SalaryChangeDocument {
   requiredWorkerId?: string;
   requiredWorkerName?: string;
   requiredSchedule?: WeeklySchedule[];
+  /** 필요 요일 및 시간에 덧붙이는 의견 */
+  scheduleNote?: string;
   /** 적용일이 속한 이용자 계약 회차 */
   contractPeriodId?: string;
   contractPeriodStartDate?: string;
