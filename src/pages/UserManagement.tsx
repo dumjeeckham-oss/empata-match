@@ -1805,6 +1805,7 @@ const UserManagement = () => {
     } else if (kind === "waiting") {
       rows = users
         .filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length)
+        .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)))
         .map((user) => {
           const endedMatchDates = [
             ...matchingLogs
@@ -1932,7 +1933,7 @@ const UserManagement = () => {
   };
 
   const getFilteredUsers = () => {
-    return users.filter((u) => {
+    const matchingUsers = users.filter((u) => {
       const matchesName = String(u.name || "").includes(search);
       const matchesPhone = String(u.phone || "").includes(search);
       // 매칭된 활동지원사 이름/연락처로도 검색 가능
@@ -1952,6 +1953,10 @@ const UserManagement = () => {
       const matchStatus = statusFilter === "all" || status === statusFilter;
       return matchSearch && matchStatus;
     });
+    if (statusFilter !== "대기") return matchingUsers;
+    return matchingUsers.sort((a, b) =>
+      getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt))
+    );
   };
 
   const filtered = getFilteredUsers();

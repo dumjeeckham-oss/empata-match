@@ -29,6 +29,7 @@ import {
 import { recordMatchingFailure, MATCHING_FAILURE_REASONS, MATCHING_FAILURE_SCORE_DELTA } from "@/lib/matchingFailure";
 import { getWorkerStatusBadges, isWorkerWaitingForMatch } from "@/lib/statusLifecycle";
 import { matchesWorkerFilters, type WorkerTimeBand } from "@/lib/workerFilters";
+import { getComparableDateValue } from "@/lib/utils";
 
 const FAILURE_REASONS = MATCHING_FAILURE_REASONS;
 const FAILURE_SCORE_DELTA = MATCHING_FAILURE_SCORE_DELTA;
@@ -131,8 +132,12 @@ const Matching = () => {
     toast({ title: "매칭 실패 이력 저장", description: "이 조합의 거부점수가 추천 결과에 반영됩니다." });
   };
 
-  const waitingUsers = users.filter((u) => u.contractStatus === "대기");
-  const waitingWorkers = workers.filter((worker) => isWorkerWaitingForMatch(worker));
+  const waitingUsers = users
+    .filter((u) => u.contractStatus === "대기")
+    .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)));
+  const waitingWorkers = workers
+    .filter((worker) => isWorkerWaitingForMatch(worker))
+    .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)));
   const selectedUser = users.find((u) => u.id === selectedUserId);
 
   const filteredUsers = waitingUsers.filter((u) =>
