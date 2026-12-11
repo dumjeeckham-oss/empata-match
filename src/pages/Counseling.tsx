@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useCollection } from "@/hooks/useFirestore";
+import { useAuth } from "@/hooks/useAuth";
 import { CounselingHandwritingEntry, PendingHandwritingMemos } from "@/components/CounselingHandwritingEntry";
 import { type ServiceUser, type Worker, type CounselingRecord, TERMINATION_REASONS } from "@/types";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
@@ -44,9 +45,11 @@ const uniquePeople = (names: string[] = [], phones: string[] = []) => Array.from
 );
 
 const Counseling = () => {
-  const { data: records, add: addRecord } = useCollection<CounselingRecord>("counseling");
+  const { data: records, add: addRecord, update: updateRecord } = useCollection<CounselingRecord>("counseling");
   const { data: users } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: workers } = useCollection<Worker>(WORKERS_COLLECTION);
+  const { user } = useAuth();
+  const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
   const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), content: "", result: "", category: "일반상담" });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isTargetLocked, setIsTargetLocked] = useState(false);
@@ -58,6 +61,9 @@ const Counseling = () => {
   // Quick Counseling Candidate Selection States
   const [candidateTab, setCandidateTab] = useState<"이용자" | "활동지원사">("이용자");
   const [candidateSearch, setCandidateSearch] = useState("");
+  const [missingCounselorEditId, setMissingCounselorEditId] = useState("");
+  const [missingCounselorValue, setMissingCounselorValue] = useState("");
+  const [savingCounselorRecord, setSavingCounselorRecord] = useState(false);
 
   // Termination form
   const [termForm, setTermForm] = useState({
@@ -67,17 +73,64 @@ const Counseling = () => {
   });
   const printRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (!user) {
+      setLoggedInCounselorName("");
+      return;
+    }
+    let active = true;
+    void user.getIdTokenResult().then((token) => {
+      const claims = token.claims;
+      const name = [claims.staffName, claims.name, claims.displayName, user.displayName]
+        .find((candidate): candidate is string => typeof candidate === "string" && Boolean(candidate.trim()))?.trim() || "";
+      if (!active) return;
+      setLoggedInCounselorName(name);
+      setForm((current) => current.counselorName.trim() ? current : { ...current, counselorName: name });
+    }).catch(() => {
+      if (!active) return;
+      const name = user.displayName?.trim() || "";
+      setLoggedInCounselorName(name);
+      setForm((current) => current.counselorName.trim() ? current : { ...current, counselorName: name });
+    });
+    return () => { active = false; };
+  }, [user]);
+
   const targets = form.targetType === "이용자" ? users : workers;
 
   const handleSaveRecord = async () => {
+    const counselorName = form.counselorName.trim();
+    if (!counselorName) {
+      toast({ title: "상담자를 입력해주세요", description: "상담자 이름은 필수 항목입니다.", variant: "destructive" });
+      document.getElementById("counselor-name")?.focus();
+      return;
+    }
     if (!form.targetId || !form.content) {
       toast({ title: "대상자와 상담내용을 입력해주세요", variant: "destructive" });
       return;
     }
-    await addRecord({ ...form } as any);
+    await addRecord({ ...form, counselorName } as any);
     toast({ title: "상담기록 저장 완료" });
-    setForm((f) => ({ ...f, targetId: "", targetName: "", content: "", result: "" }));
+    setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: loggedInCounselorName, content: "", result: "" }));
     setDialogOpen(false);
+  };
+
+  const saveMissingCounselor = async (recordId: string) => {
+    const counselorName = missingCounselorValue.trim();
+    if (!counselorName) {
+      toast({ title: "상담자를 입력해주세요", description: "상담자 이름은 필수 항목입니다.", variant: "destructive" });
+      return;
+    }
+    setSavingCounselorRecord(true);
+    try {
+      await updateRecord(recordId, { counselorName });
+      setMissingCounselorEditId("");
+      setMissingCounselorValue("");
+      toast({ title: "상담자 이름을 수정했습니다" });
+    } catch (error) {
+      toast({ title: "상담자 이름을 저장하지 못했습니다", description: error instanceof Error ? error.message : "다시 시도해주세요.", variant: "destructive" });
+    } finally {
+      setSavingCounselorRecord(false);
+    }
   };
 
   const handleSelectTarget = (id: string) => {
@@ -92,7 +145,7 @@ const Counseling = () => {
       targetType: type,
       targetId: id,
       targetName: target?.name || "",
-      counselorName: "",
+      counselorName: loggedInCounselorName,
       date: new Date().toISOString().slice(0, 10),
       content: "",
       result: "",
@@ -108,7 +161,7 @@ const Counseling = () => {
       targetType: "이용자",
       targetId: "",
       targetName: "",
-      counselorName: "",
+      counselorName: loggedInCounselorName,
       date: new Date().toISOString().slice(0, 10),
       content: "",
       result: "",
@@ -447,7 +500,7 @@ const Counseling = () => {
                   <p className="text-sm text-muted-foreground">{form.targetId ? "상담 중 사용하는 임시 자료입니다. 필요한 내용은 정식 상담내용으로 옮겨주세요." : "상담 대상을 선택한 후 손글씨 메모를 사용할 수 있습니다."}</p>
                 </div>
                 <div><Label>상담일</Label><Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} /></div>
-                <div><Label>상담자</Label><Input value={form.counselorName} onChange={(e) => setForm((f) => ({ ...f, counselorName: e.target.value }))} /></div>
+                <div><Label htmlFor="counselor-name">상담자 <span className="text-destructive">*</span></Label><Input id="counselor-name" value={form.counselorName} required aria-required="true" onChange={(e) => setForm((f) => ({ ...f, counselorName: e.target.value }))} placeholder="상담자 이름을 입력하세요" /><p className="mt-1 text-xs text-muted-foreground">로그인 계정에 등록된 이름이 기본으로 들어가며, 필요한 경우 직접 수정할 수 있습니다.</p></div>
                 <div><Label>분류</Label>
                   <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
@@ -544,8 +597,12 @@ const Counseling = () => {
                           <Printer className="h-3.5 w-3.5" />
                         </Button>
                       </div>
-                      <span className="text-xs text-muted-foreground">{r.date} · {r.counselorName || "미입력"}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-muted-foreground">{r.date} · {r.counselorName || "상담자 미입력"}</span>
+                        {!r.counselorName?.trim() && missingCounselorEditId !== r.id && <Button type="button" variant="outline" size="sm" onClick={() => { setMissingCounselorEditId(r.id); setMissingCounselorValue(loggedInCounselorName); }}>상담자 입력</Button>}
+                      </div>
                     </div>
+                    {!r.counselorName?.trim() && missingCounselorEditId === r.id && <div className="mb-3 flex flex-wrap items-end gap-2"><div className="min-w-48 flex-1"><Label htmlFor={`missing-counselor-${r.id}`}>상담자 이름 *</Label><Input id={`missing-counselor-${r.id}`} value={missingCounselorValue} required aria-required="true" onChange={(event) => setMissingCounselorValue(event.target.value)} placeholder="상담자 이름을 입력하세요" /></div><Button type="button" disabled={savingCounselorRecord || !missingCounselorValue.trim()} onClick={() => void saveMissingCounselor(r.id)}>{savingCounselorRecord ? "저장 중..." : "수정 저장"}</Button><Button type="button" variant="outline" disabled={savingCounselorRecord} onClick={() => { setMissingCounselorEditId(""); setMissingCounselorValue(""); }}>취소</Button></div>}
                     <p className="text-xs md:text-sm text-foreground whitespace-pre-wrap leading-relaxed">{r.content}</p>
                   </CardContent>
                 </Card>
