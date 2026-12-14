@@ -56,6 +56,7 @@ const preloadPath = (path: string) => {
   const loaders: Record<string, () => Promise<unknown>> = {
     "/": () => import("@/pages/Dashboard"), "/work-board": () => import("@/pages/WorkBoard"),
     "/users": () => import("@/pages/UserManagement"), "/workers": () => import("@/pages/WorkerManagement"),
+    "/staff-management": () => import("@/pages/StaffManagement"),
     "/matching": () => import("@/pages/Matching"), "/substitute-search": () => import("@/pages/SubstituteSearch"),
     "/counseling": () => import("@/pages/Counseling"), "/terminations": () => import("@/pages/Terminations"),
     "/handovers": () => import("@/pages/Handovers"), "/salary-changes": () => import("@/pages/SalaryChanges"),
@@ -71,6 +72,9 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   const [appTheme, setAppTheme] = useState<AppThemeId>(() => readAppTheme(user?.uid));
   const canAccessKpiMenu = role === "admin" || role === "social_worker";
   const visibleNavGroups = navGroups.map((group) => ({ ...group, items: [...group.items] }));
+  if (role === "admin") {
+    visibleNavGroups.find((group) => group.id === "management")?.items.push({ path: "/staff-management", label: "전담인력 관리", icon: "🧑‍💼" });
+  }
   if (canAccessKpiMenu && KPI_APP_URL) {
     visibleNavGroups.find((group) => group.id === "features")?.items.push({ path: "/kpi", label: "2027 성과관리(KPI)", icon: "📈", href: KPI_APP_URL });
   }

@@ -43,6 +43,7 @@ const Kpi = lazyWithRetry(() => import("@/pages/Kpi"));
 const SubstituteSearch = lazyWithRetry(() => import("@/pages/SubstituteSearch"));
 const Healing = lazyWithRetry(() => import("@/pages/Healing"));
 const QuoteAdmin = lazyWithRetry(() => import("@/pages/QuoteAdmin"));
+const StaffManagement = lazyWithRetry(() => import("@/pages/StaffManagement"));
 
 const queryClient = new QueryClient();
 
@@ -91,6 +92,7 @@ const AuthenticatedApp = () => {
             <Route path="/work-board" element={<ErrorBoundary><WorkBoard /></ErrorBoundary>} />
             <Route path="/users" element={<ErrorBoundary><UserManagement /></ErrorBoundary>} />
             <Route path="/workers" element={<ErrorBoundary><WorkerManagement /></ErrorBoundary>} />
+            <Route path="/staff-management" element={<ErrorBoundary><StaffManagement /></ErrorBoundary>} />
             <Route path="/matching" element={<ErrorBoundary><Matching /></ErrorBoundary>} />
             <Route path="/substitute-search" element={<ErrorBoundary><SubstituteSearch /></ErrorBoundary>} />
             <Route path="/counseling" element={<ErrorBoundary><Counseling /></ErrorBoundary>} />
