@@ -344,8 +344,13 @@ export default function Terminations() {
               margin: 15mm 12mm 15mm 12mm;
             }
             @media print {
-              html, body { width: 210mm; min-height: 297mm; margin: 0 !important; padding: 0 !important; }
+              html, body { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
               *, *::before, *::after { box-sizing: border-box !important; }
+              body * { visibility: hidden !important; }
+              .termination-print-sheet, .termination-print-sheet * { visibility: visible !important; }
+              .termination-print-sheet { display: block !important; position: fixed !important; inset: 0 auto auto 0 !important; width: 186mm !important; height: 267mm !important; max-height: 267mm !important; overflow: hidden !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+              .termination-print-sheet-content { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; margin: 0 !important; overflow: hidden !important; }
+              #root { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; overflow: hidden !important; }
               .print-sheet {
                 width: 186mm;
                 min-height: 267mm;

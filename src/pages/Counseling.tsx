@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
-import { Printer } from "lucide-react";
+import { Edit3, Printer } from "lucide-react";
 import { USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import {
@@ -52,6 +52,7 @@ const Counseling = () => {
   const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
   const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), content: "", result: "", category: "일반상담" });
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isTargetLocked, setIsTargetLocked] = useState(false);
   const [terminationOpen, setTerminationOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -108,8 +109,11 @@ const Counseling = () => {
       toast({ title: "대상자와 상담내용을 입력해주세요", variant: "destructive" });
       return;
     }
-    await addRecord({ ...form, counselorName } as any);
-    toast({ title: "상담기록 저장 완료" });
+    const payload = { ...form, counselorName };
+    if (editingRecordId) await updateRecord(editingRecordId, payload);
+    else await addRecord(payload as any);
+    toast({ title: editingRecordId ? "상담기록 수정 완료" : "상담기록 저장 완료" });
+    setEditingRecordId(null);
     setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: loggedInCounselorName, content: "", result: "" }));
     setDialogOpen(false);
   };
@@ -151,6 +155,7 @@ const Counseling = () => {
       result: "",
       category: "일반상담"
     });
+    setEditingRecordId(null);
     setIsTargetLocked(true);
     setTargetSearch(target?.name || "");
     setDialogOpen(true);
@@ -167,8 +172,26 @@ const Counseling = () => {
       result: "",
       category: "일반상담"
     });
+    setEditingRecordId(null);
     setIsTargetLocked(false);
     setTargetSearch("");
+    setDialogOpen(true);
+  };
+
+  const handleOpenEditCounsel = (record: CounselingRecord) => {
+    setForm({
+      targetType: record.targetType,
+      targetId: record.targetId,
+      targetName: record.targetName,
+      counselorName: record.counselorName || loggedInCounselorName,
+      date: record.date,
+      content: record.content || "",
+      result: record.result || "",
+      category: record.category || "일반상담",
+    });
+    setEditingRecordId(record.id || null);
+    setIsTargetLocked(false);
+    setTargetSearch(record.targetName || "");
     setDialogOpen(true);
   };
 
@@ -190,13 +213,14 @@ const Counseling = () => {
         printWindow.document.write(`
           <html><head><title>종결승인서</title>
           <style>
-            @page { size: A4 portrait; margin: 15mm 12mm 15mm 12mm; }
-            html, body { width: 210mm; min-height: 297mm; margin: 0; padding: 0; }
+            @page { size: A4 portrait; margin: 15mm 12mm; }
+            html, body { width: 186mm; height: 267mm; min-height: 267mm; max-height: 267mm; margin: 0; padding: 0; overflow: hidden; }
             *, *::before, *::after { box-sizing: border-box; }
             body { font-family: 'Malgun Gothic', sans-serif; color: #000; font-size: 10pt; line-height: 1.45; }
             table { border-collapse: collapse; width: 100%; table-layout: fixed; break-inside: avoid; page-break-inside: avoid; }
             td, th { border: 1px solid #333; padding: 8px; }
             .logo { max-height: 60px; }
+            .termination-form-print { width: 186mm; height: 267mm; max-height: 267mm; margin: 0 auto; padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; }
             @media print { .no-print { display: none !important; } }
           </style></head><body>${printRef.current.innerHTML}</body></html>
         `);
@@ -270,7 +294,7 @@ const Counseling = () => {
             <tr><th>상담내용</th><td colspan="3" class="content-box">${escapeHtml(r.content)}</td></tr>
             <tr><th>상담결과</th><td colspan="3" class="content-box result-box">${escapeHtml(r.result || "")}</td></tr>
           </table>
-          <div class="footer"><img src="${dongbaekLogo}" alt="동백" style="height: 28px;" /></div>
+          <div class="footer"><img src="${dongbaekLogo}" alt="동백" style="height: 42px;" /></div>
         </main>
       </body></html>
     `);
@@ -334,9 +358,9 @@ const Counseling = () => {
                 </div>
 
                 {/* Print Preview */}
-                <div ref={printRef} className="border p-6 bg-card text-sm overflow-x-auto">
+                <div ref={printRef} className="termination-form-print border p-6 bg-card text-sm overflow-x-auto">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: "20px" }}>
-                    <h2 style={{ fontSize: "20px", fontWeight: "bold", textAlign: "center", flex: 1 }}>종 결 승 인 서</h2>
+                    <h2 style={{ fontSize: "18px", fontWeight: "bold", textAlign: "center", flex: 1, letterSpacing: "1px", margin: "0 8mm" }}>종 결 승 인 서</h2>
                     <table style={{ width: "auto", borderCollapse: "collapse" }}>
                       <tr>
                         <td style={{ border: "1px solid #333", padding: "4px 8px", textAlign: "center", fontSize: "11px" }}>담당</td>
@@ -349,7 +373,7 @@ const Counseling = () => {
                     </table>
                   </div>
 
-                  <p style={{ marginBottom: "20px", lineHeight: "1.6" }}>
+                  <p style={{ marginBottom: "12px", lineHeight: "1.5", textAlign: "center" }}>
                     부천의료복지사회적협동조합 장애인활동지원센터에서 복지서비스를 제공받았던 수혜자를 아래와 같은 사유로 종결하고자 합니다. 검토 후 재가바랍니다.
                   </p>
 
@@ -368,12 +392,12 @@ const Counseling = () => {
                   </div>
                   {termForm.reasonDetail && <p style={{ marginLeft: "20px", marginBottom: "20px" }}>상세: {termForm.reasonDetail}</p>}
 
-                  <p style={{ textAlign: "center", marginTop: "30px", marginBottom: "30px" }}>
-                    결재일 {termForm.date.replace(/-/g, ". ")}.
+                  <p style={{ textAlign: "center", marginTop: "auto", marginBottom: "8px", fontWeight: "bold" }}>
+                    결재일 {termForm.date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1년 $2월 $3일")}
                   </p>
 
-                  <div style={{ textAlign: "center", marginTop: "20px" }}>
-                    <img src={dongbaekLogo} alt="동백" style={{ height: "40px", margin: "0 auto" }} />
+                  <div style={{ textAlign: "center", marginTop: "4px" }}>
+                    <img src={dongbaekLogo} alt="동백" style={{ display: "block", height: "40px", margin: "0 auto" }} />
                   </div>
                 </div>
 
@@ -389,7 +413,7 @@ const Counseling = () => {
 
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto" onPointerDownOutside={(event) => event.preventDefault()}>
-              <DialogHeader><DialogTitle>상담기록 작성</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{editingRecordId ? "상담기록 수정" : "상담기록 작성"}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div><Label>대상 유형</Label>
@@ -513,7 +537,7 @@ const Counseling = () => {
                 <div><Label>상담 결과</Label><Textarea rows={3} value={form.result} onChange={(e) => setForm((f) => ({ ...f, result: e.target.value }))} placeholder="상담 결과를 입력하세요..." /><SpellCheckButton value={form.result} onApply={(result) => setForm((f) => ({ ...f, result }))} /></div>
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setDialogOpen(false)}>닫기 (작성 내용 유지)</Button>
-                  <Button onClick={handleSaveRecord}>저장</Button>
+                  <Button onClick={handleSaveRecord}>{editingRecordId ? "수정 저장" : "저장"}</Button>
                 </div>
               </div>
             </DialogContent>
@@ -595,6 +619,9 @@ const Counseling = () => {
                           onClick={() => handlePrintRecord(r)}
                         >
                           <Printer className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary" aria-label="상담일지 수정" onClick={() => handleOpenEditCounsel(r)}>
+                          <Edit3 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
