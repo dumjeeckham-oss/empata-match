@@ -4,9 +4,9 @@ import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
 import { type MatchingHistoryRecord, type ServiceUser, type TerminationDocument, type Worker, TERMINATION_REASONS } from "@/types";
 import { USERS_COLLECTION, WORKERS_COLLECTION, TERMINATIONS_COLLECTION, MATCHING_HISTORY_COLLECTION } from "@/lib/collectionNames";
-import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import dongbaekCenterLogo from "@/assets/dongbaek-center-logo.png";
 import { TerminationPrintSheet } from "@/components/TerminationPrintSheet";
+import { printDocument } from "@/lib/printDocument";
 import { syncUserToWorkers } from "@/lib/assignments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,7 @@ export default function Terminations() {
   const requestedAction = searchParams.get("action") === "waiting" ? "대기" : "계약해지";
   const [editingId, setEditingId] = useState<string | null>(null);
   const [printDoc, setPrintDoc] = useState<TerminationDocument | null>(null);
+  const printSheetRef = useRef<HTMLDivElement>(null);
   const [workerAfterStatus, setWorkerAfterStatus] = useState<"대기" | "퇴사">("대기");
   const [workerRetirementDate, setWorkerRetirementDate] = useState("");
 
@@ -322,10 +323,27 @@ export default function Terminations() {
 
   const handlePrint = (doc: TerminationDocument) => {
     setPrintDoc({ ...doc, residentNumber: doc.residentNumber || users.find((user) => user.id === doc.userId)?.residentNumber || "" });
-    setTimeout(() => {
-      window.print();
-    }, 100);
   };
+
+  useEffect(() => {
+    if (!printDoc) return;
+    const frame = requestAnimationFrame(() => {
+      const sheet = printSheetRef.current?.querySelector(".termination-print-sheet-content");
+      if (!sheet) { setPrintDoc(null); return; }
+      printDocument({
+        title: "종결승인서",
+        bodyHtml: sheet.outerHTML,
+        css: `@page { size: A4 portrait; margin: 25mm 12mm 12mm; }
+          html, body { margin: 0; padding: 0; width: 186mm; }
+          *, *::before, *::after { box-sizing: border-box; }
+          body { color: #000; background: #fff; }
+          table { border-collapse: collapse; table-layout: fixed; }
+          tr { break-inside: avoid; page-break-inside: avoid; }`,
+        onFinish: () => setPrintDoc(null),
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [printDoc]);
 
   const sortedDocs = useMemo(() => {
     return [...docs].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -333,184 +351,8 @@ export default function Terminations() {
 
   return (
     <div className="space-y-6">
-      {printDoc && <TerminationPrintSheet document={printDoc} address={users.find((user) => user.id === printDoc.userId)?.address || ""} workerNames={printDoc.assignedWorkerName || getAssignedWorkerNames(users.find((user) => user.id === printDoc.userId)).join(", ")} logoSrc={dongbaekCenterLogo} />}
+      {printDoc && <div ref={printSheetRef} className="hidden"><TerminationPrintSheet document={printDoc} address={users.find((user) => user.id === printDoc.userId)?.address || ""} workerNames={printDoc.assignedWorkerName || getAssignedWorkerNames(users.find((user) => user.id === printDoc.userId)).join(", ")} logoSrc={dongbaekCenterLogo} /></div>}
       
-{/* ── 인쇄용 영역: 종결승인서 A4 단일 페이지 ── */}
-      {printDoc && (
-        <div className="hidden print:hidden fixed inset-0 bg-white z-[9999]">
-          <style>{`
-            @page {
-              size: A4 portrait;
-              margin: 15mm 12mm 15mm 12mm;
-            }
-            @media print {
-              html, body { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
-              *, *::before, *::after { box-sizing: border-box !important; }
-              body * { visibility: hidden !important; }
-              .termination-print-sheet, .termination-print-sheet * { visibility: visible !important; }
-              .termination-print-sheet { display: block !important; position: fixed !important; inset: 0 auto auto 0 !important; width: 186mm !important; height: 267mm !important; max-height: 267mm !important; overflow: hidden !important; break-inside: avoid !important; page-break-inside: avoid !important; }
-              .termination-print-sheet-content { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; margin: 0 !important; overflow: hidden !important; }
-              #root { width: 186mm !important; height: 267mm !important; min-height: 267mm !important; max-height: 267mm !important; overflow: hidden !important; }
-              .print-sheet {
-                width: 186mm;
-                min-height: 267mm;
-                max-height: 267mm;
-                box-sizing: border-box;
-                overflow: hidden;
-                font-size: 9.5px;
-                line-height: 1.25;
-                color: #000;
-                font-family: 'Malgun Gothic', 'Dotum', sans-serif;
-              }
-              .print-sheet > * { break-inside: avoid; page-break-inside: avoid; }
-              .print-sheet table { border-collapse: collapse; width: 100%; table-layout: fixed; break-inside: avoid; page-break-inside: avoid; }
-              .print-sheet table td,
-              .print-sheet table th {
-                border: 1px solid #000;
-                padding: 1.2mm 1.8mm;
-                vertical-align: middle;
-              }
-            }
-          `}</style>
-
-          <div className="print-sheet">
-            {/* ── 제목 + 결재란 (상단 박스) ── */}
-            <table style={{ marginBottom: "3mm", tableLayout: "fixed" }}>
-              <tbody>
-                <tr>
-                  <td style={{
-                    textAlign: "center",
-                    fontWeight: 700,
-                    fontSize: "16px",
-                    letterSpacing: "6px",
-                    border: "1px solid #000",
-                    padding: "2.5mm 0",
-                    width: "68%",
-                  }} rowSpan={2}>
-                    종 결 승 인 서
-                  </td>
-                  <th style={{ textAlign: "center", width: "16%", height: "8mm" }}>담당자</th>
-                  <th style={{ textAlign: "center", width: "16%", height: "8mm" }}>센터장</th>
-                </tr>
-                <tr>
-                  <td style={{ height: "13mm" }}></td>
-                  <td style={{ height: "13mm" }}></td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* ── 설명문 ── */}
-            <div style={{
-              border: "1px solid #000",
-              padding: "2mm 3mm",
-              fontSize: "8.5px",
-              lineHeight: 1.4,
-              marginBottom: "2mm",
-              wordBreak: "keep-all",
-            }}>
-              부천의료복지사회적협동조합 동백장애인활동지원센터에서 장애인활동지원서비스를 제공 받았던 장애인 이용자를 아래와 같은 사유로 종결하고자 합니다. 검토후 재가바랍니다.
-            </div>
-
-            {/* ── 정보 테이블 ── */}
-            <table style={{ marginBottom: "3mm", fontSize: "9.5px" }}>
-              <tbody>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", width: "18%", textAlign: "center" }}>사 업 명</th>
-                  <td style={{ width: "32%" }}>{OFFICIAL_TERMINATION_PROJECT_NAME}</td>
-                  <th style={{ backgroundColor: "#f5f5f5", width: "18%", textAlign: "center" }}>담당 활동지원사</th>
-                  <td style={{ width: "32%" }}>{printDoc?.assignedWorkerName || getAssignedWorkerNames(users.find(u => u.id === printDoc?.userId)).join(", ") || "—"}</td>
-                </tr>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center" }}>이용 종결자</th>
-                  <td style={{ fontWeight: 700 }}>{printDoc?.userName || "—"}</td>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center" }}>종결사유</th>
-                  <td>{(printDoc?.reasons || []).map(displayTerminationReason).join(", ") || "—"}</td>
-                </tr>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center" }}>주민등록번호</th>
-                  <td>{printDoc.residentNumber || "—"}</td>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center" }}>종결 일시</th>
-                  <td>{printDoc?.date || "—"}</td>
-                </tr>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center" }}>주 소</th>
-                  <td colSpan={3}>
-                    {users.find(u => u.id === printDoc?.userId)?.address
-                      || selectedUser?.address || "—"}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* ── 하단: 종결종류 바로 아래 종결사유 ── */}
-            <table style={{ marginBottom: "2mm", fontSize: "9px", tableLayout: "fixed" }}>
-              <tbody>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center", fontSize: "9.5px" }}>
-                    종 결 종 류
-                  </th>
-                </tr>
-                <tr style={{ height: "48mm" }}>
-                  <td style={{ verticalAlign: "top", padding: "2mm", lineHeight: 1.45 }}>
-                    {TERMINATION_REASONS.map(r => (
-                      <div key={r} style={{ display: "flex", alignItems: "center", gap: "1.5mm", fontSize: "8.2px", marginBottom: "0.6mm" }}>
-                        <span style={{
-                          display: "inline-block",
-                          width: "3mm",
-                          height: "3mm",
-                          border: "1px solid #000",
-                          textAlign: "center",
-                          lineHeight: "3mm",
-                          fontSize: "6px",
-                          fontWeight: 700,
-                          flexShrink: 0,
-                        }}>
-                          {isTerminationReasonSelected(printDoc?.reasons || [], r) ? "✓" : ""}
-                        </span>
-                        <span>{r}</span>
-                      </div>
-                    ))}
-                  </td>
-                </tr>
-                <tr>
-                  <th style={{ backgroundColor: "#f5f5f5", textAlign: "center", fontSize: "9.5px" }}>
-                    종 결 사 유
-                  </th>
-                </tr>
-                <tr style={{ height: "55mm" }}>
-                  <td style={{ verticalAlign: "top", padding: "2mm", fontSize: "8.5px", lineHeight: 1.35, whiteSpace: "pre-wrap", wordBreak: "keep-all" }}>
-                    {printDoc?.reasonDetail || ""}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* ── 하단: 로고만 표시 ── */}
-            <div style={{ textAlign: "center", marginTop: "4mm" }}>
-              <img
-                src={dongbaekLogo}
-                alt="동백"
-                style={{
-                  display: "block",
-                  margin: "0 auto",
-                  maxWidth: "28mm",
-                  maxHeight: "13mm",
-                  objectFit: "contain",
-                }}
-              />
-            </div>
-          </div>
-
-          <button
-            onClick={() => setPrintDoc(null)}
-            className="print:hidden no-print print-close-btn fixed top-4 right-4 bg-primary text-white p-2 rounded-full shadow-lg z-50 hover:bg-primary/90"
-          >
-            <X size={20} />
-          </button>
-        </div>
-      )}
-
-
       <div className="flex items-center justify-between no-print">
         <h1 className="page-header mb-0">종결승인서</h1>
         <Badge variant="secondary">{sortedDocs.length}건</Badge>

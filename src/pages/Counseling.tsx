@@ -21,6 +21,7 @@ import { toast } from "@/hooks/use-toast";
 import { Edit3, Printer } from "lucide-react";
 import { USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
 import { formatVoucherTier } from "@/lib/userVoucher";
+import { printDocument } from "@/lib/printDocument";
 import {
   Command,
   CommandEmpty,
@@ -207,33 +208,21 @@ const Counseling = () => {
   };
 
   const handlePrint = () => {
-    if (printRef.current) {
-      const printWindow = window.open("", "_blank");
-      if (printWindow) {
-        printWindow.document.write(`
-          <html><head><title>종결승인서</title>
-          <style>
-            @page { size: A4 portrait; margin: 15mm 12mm; }
-            html, body { width: 186mm; height: 267mm; min-height: 267mm; max-height: 267mm; margin: 0; padding: 0; overflow: hidden; }
-            *, *::before, *::after { box-sizing: border-box; }
-            body { font-family: 'Malgun Gothic', sans-serif; color: #000; font-size: 10pt; line-height: 1.45; }
-            table { border-collapse: collapse; width: 100%; table-layout: fixed; break-inside: avoid; page-break-inside: avoid; }
-            td, th { border: 1px solid #333; padding: 8px; }
-            .logo { max-height: 60px; }
-            .termination-form-print { width: 186mm; height: 267mm; max-height: 267mm; margin: 0 auto; padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; }
-            @media print { .no-print { display: none !important; } }
-          </style></head><body>${printRef.current.innerHTML}</body></html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
-      }
-    }
+    if (!printRef.current) return;
+    printDocument({
+      title: "종결승인서",
+      bodyHtml: `<main class="termination-form-print">${printRef.current.innerHTML}</main>`,
+      css: `@page { size: A4 portrait; margin: 25mm 12mm 12mm; }
+        html, body { width: 186mm; margin: 0; padding: 0; }
+        *, *::before, *::after { box-sizing: border-box; }
+        body { font-family: 'Malgun Gothic', sans-serif; color: #000; font-size: 10pt; line-height: 1.45; }
+        table { border-collapse: collapse; }
+        .termination-form-print { width: 100%; min-height: 258mm; display: flex; flex-direction: column; }
+        img { display: block; margin: 0 auto; }`,
+    });
   };
 
   const handlePrintRecord = (r: CounselingRecord) => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
     const target = r.targetType === "이용자"
       ? users.find((u) => u.id === r.targetId)
       : workers.find((w) => w.id === r.targetId);
@@ -263,11 +252,11 @@ const Counseling = () => {
         <tr><th>경력</th><td colspan="3">${escapeHtml(worker?.experience || "-")}</td></tr>
       `;
 
-    printWindow.document.write(`
-      <html><head><title>상담일지 - ${escapeHtml(r.targetName)}</title>
-      <style>
+    printDocument({
+      title: "상담일지",
+      css: `
         @page { size: A4 portrait; margin: 12mm 10mm; }
-        html, body { width: 210mm; min-height: 297mm; margin: 0; padding: 0; }
+        html, body { width: 190mm; margin: 0; padding: 0; }
         *, *::before, *::after { box-sizing: border-box; }
         body { font-family: 'Malgun Gothic', sans-serif; line-height: 1.35; color: #000; font-size: 9pt; }
         .sheet { width: 190mm; margin: 0 auto; }
@@ -280,8 +269,8 @@ const Counseling = () => {
         .content-box { border: 1px solid #000; padding: 3mm; min-height: 50mm; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; page-break-inside: avoid; }
         .result-box { min-height: 24mm; }
         .footer { margin-top: 7mm; text-align: center; }
-        @media print { .no-print { display: none !important; } }
-      </style></head><body>
+      `,
+      bodyHtml: `
         <main class="sheet">
           <h1 class="title">상담일지</h1>
           <table class="info-table">${profileRows}</table>
@@ -296,11 +285,8 @@ const Counseling = () => {
           </table>
           <div class="footer"><img src="${dongbaekLogo}" alt="동백" style="height: 42px;" /></div>
         </main>
-      </body></html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => printWindow.print(), 500);
+      `,
+    });
   };
   const selectedTermUser = users.find((u) => u.id === termForm.userId);
   const sameNameUsers = termForm.userId ? users.filter((u) => u.name === selectedTermUser?.name) : [];

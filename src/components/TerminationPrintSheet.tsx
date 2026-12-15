@@ -29,7 +29,7 @@ export function TerminationPrintSheet({ document, address, workerNames, logoSrc 
   const checkbox = (checked: boolean) => checked ? "■" : "□";
   return (
     <div className="hidden print:block fixed inset-0 z-[10000] bg-white text-black termination-print-sheet">
-      <div className="termination-print-sheet-content" style={{ width: "186mm", height: "267mm", overflow: "hidden", display: "flex", flexDirection: "column", fontFamily: "'Malgun Gothic','Dotum',sans-serif", fontSize: "10pt", lineHeight: 1.35 }}>
+      <div className="termination-print-sheet-content" style={{ width: "186mm", minHeight: "258mm", display: "flex", flexDirection: "column", fontFamily: "'Malgun Gothic','Dotum',sans-serif", fontSize: "10pt", lineHeight: 1.35 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: "2mm", flex: "0 0 auto" }}>
           <tbody><tr>
             <Cell rowSpan={2} style={{ width: "55%", height: "18mm", textAlign: "center", fontSize: "20pt", fontWeight: 700, letterSpacing: "2mm" }}>종 결 승 인 서</Cell>
@@ -45,7 +45,7 @@ export function TerminationPrintSheet({ document, address, workerNames, logoSrc 
             <tr><th style={label}>사업명</th><Cell>{OFFICIAL_TERMINATION_PROJECT_NAME}</Cell><th style={label}>담당활동지원사</th><Cell>{workerNames || document.assignedWorkerName || ""}</Cell></tr>
             <tr><th style={label}>종결자</th><Cell>{document.userName || ""}</Cell><th style={label}>주민번호</th><Cell>{document.residentNumber || ""}</Cell></tr>
             <tr><th style={label}>주 소</th><Cell colSpan={3}>{address || ""}</Cell></tr>
-            <tr><th style={label}>종결 일시</th><Cell colSpan={3}><span style={{ marginLeft: "8mm" }}>{endDate.year}</span><span style={{ marginLeft: "10mm" }}>년</span><span style={{ marginLeft: "10mm" }}>{endDate.month}</span><span style={{ marginLeft: "8mm" }}>월</span><span style={{ marginLeft: "10mm" }}>{endDate.day}</span><span style={{ marginLeft: "8mm" }}>일</span></Cell></tr>
+            <tr><th style={label}>종결 일시</th><Cell colSpan={3} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{endDate.year}년 {endDate.month}월 {endDate.day}일</Cell></tr>
           </tbody>
         </table>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", flex: "0 0 auto" }}>
@@ -57,9 +57,9 @@ export function TerminationPrintSheet({ document, address, workerNames, logoSrc 
             <tr><th style={{ ...label, height: "56mm", fontWeight: 700 }}>종결<br />사유</th><Cell colSpan={4} style={{ verticalAlign: "middle", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{document.reasonDetail || ""}</Cell></tr>
           </tbody>
         </table>
-        {document.handoverNote?.trim() && <div style={{ border: "0.35mm solid #000", padding: "1.5mm 2mm", marginTop: "2mm", maxHeight: "16mm", overflow: "hidden", whiteSpace: "pre-wrap", overflowWrap: "anywhere", flex: "0 0 auto" }}><strong>인계 메모</strong><br />{document.handoverNote}</div>}
+        {document.handoverNote?.trim() && <div style={{ border: "0.35mm solid #000", padding: "1.5mm 2mm", marginTop: "2mm", whiteSpace: "pre-wrap", overflowWrap: "anywhere", flex: "0 0 auto" }}><strong>인계 메모</strong><br />{document.handoverNote}</div>}
         <div style={{ marginTop: "auto", paddingTop: "3mm", textAlign: "center", fontSize: "12pt", fontWeight: 700, flex: "0 0 auto" }}>결재일 {approvalDate.year}년 {approvalDate.month}월 {approvalDate.day}일</div>
-        <div style={{ marginTop: "3mm", textAlign: "center", flex: "0 0 auto" }}><img src={logoSrc} alt="동백 장애인활동지원센터" style={{ display: "block", width: "76mm", maxHeight: "20mm", margin: "0 auto", objectFit: "contain" }} /></div>
+        <div style={{ width: "100%", marginTop: "3mm", textAlign: "center", flex: "0 0 auto" }}><img src={logoSrc} alt="동백 장애인활동지원센터" style={{ display: "block", width: "76mm", maxHeight: "20mm", margin: "0 auto", objectFit: "contain" }} /></div>
       </div>
     </div>
   );
