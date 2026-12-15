@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { HandoverStaffDirectory } from "@/components/HandoverStaffDirectory";
+import { StaffLoginAccess } from "@/components/StaffLoginAccess";
 import { useAuth } from "@/hooks/useAuth";
 import { useCollection } from "@/hooks/useFirestore";
 import { HANDOVER_STAFF_COLLECTION } from "@/lib/collectionNames";
@@ -27,5 +28,6 @@ export default function StaffManagement() {
       <CardHeader><CardTitle>전담인력 명단</CardTitle><CardDescription>퇴사자는 비활성화하고, 잘못 추가한 항목은 명단에서 삭제할 수 있습니다.</CardDescription></CardHeader>
       <CardContent><HandoverStaffDirectory people={people} defaultOpen /></CardContent>
     </Card>
+    <StaffLoginAccess />
   </div>;
 }

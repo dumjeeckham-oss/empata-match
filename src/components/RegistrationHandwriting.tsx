@@ -26,8 +26,7 @@ function RegistrationBoard({ memo, uid, close }: { memo: HandwritingMemo; uid: s
  </div>;
 }
 export function RegistrationHandwriting({ targetType, draftId, pendingOnly=false }: { targetType: MemoTargetType; draftId?: string; pendingOnly?: boolean }) {
- const {user}=useAuth();const [staff,setStaff]=useState(false),[memos,setMemos]=useState<RegistrationMemo[]>([]),[selected,setSelected]=useState<HandwritingMemo|null>(null),[notice,setNotice]=useState("");
- useEffect(()=>{let active=true;setStaff(false);if(user)void user.getIdTokenResult().then(token=>{if(active)setStaff(["admin","social_worker"].includes(String(token.claims.role)));}).catch(()=>{});return()=>{active=false;};},[user]);
+ const {user,role}=useAuth();const staff=Boolean(role);const [memos,setMemos]=useState<RegistrationMemo[]>([]),[selected,setSelected]=useState<HandwritingMemo|null>(null),[notice,setNotice]=useState("");
  useEffect(()=>{if(!user||!staff)return;return registrationHandwritingApi.subscribePending(items=>setMemos(items.filter(m=>m.targetType===targetType)),()=>setNotice("임시 손글씨 목록을 불러오지 못했습니다."));},[user,staff,targetType]);
  if(!user||!staff)return null;
  const open=async(id:string)=>{try {const remote=await registrationHandwritingApi.load(id);setSelected(remote||getHandwritingDraft(user.uid,id)?.memo||newRegistrationMemo(targetType,id,user.uid));}catch {setNotice("손글씨를 불러오지 못했습니다. 다시 확인해 주세요.");}};

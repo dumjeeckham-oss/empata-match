@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { MobileDetailDialogContent, MobileDetailDialogHeader } from "@/components/MobileDetailDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { resolveStaffRole } from "@/lib/staffAccess";
 import { handwritingApi, handwritingError } from "@/lib/counselingHandwritingApi";
 import { getHandwritingDraft, reconcileHandwritingDrafts, isStaleMemo, memoTargetKey, timestampMillis, type HandwritingMemo, type MemoTargetType } from "@/lib/counselingHandwriting";
 
@@ -22,8 +23,8 @@ function useHandwritingStaffAuth() {
   useEffect(() => {
     let active = true;
     if (!user) { setVerified(null); return; }
-    void user.getIdTokenResult().then(token => {
-      if (active) setVerified({ user, isStaff: token.claims.role === "admin" || token.claims.role === "social_worker" });
+    void resolveStaffRole(user).then(role => {
+      if (active) setVerified({ user, isStaff: role === "admin" || role === "social_worker" });
     }).catch(() => { if (active) setVerified({ user, isStaff: false }); });
     return () => { active = false; };
   }, [user]);

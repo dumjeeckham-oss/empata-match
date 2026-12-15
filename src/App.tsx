@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { AccessRequired } from "@/components/AccessRequired";
 
 const lazyWithRetry = <T extends ComponentType<unknown>>(factory: () => Promise<{ default: T }>) => lazy(async () => {
   try {
@@ -71,17 +72,7 @@ const AuthenticatedApp = () => {
   }
 
   if (!user) return <Login />;
-  if (!role) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-muted p-4">
-        <div className="w-full max-w-md rounded-lg border bg-card p-6 text-center shadow-sm">
-          <h1 className="text-xl font-bold">접근 권한이 없습니다</h1>
-          <p className="mt-2 text-sm text-muted-foreground">관리자 또는 전담사회복지사 권한이 있는 계정만 사용할 수 있습니다.</p>
-          <button className="mt-5 rounded bg-primary px-4 py-2 text-primary-foreground" onClick={() => void logout()}>로그아웃</button>
-        </div>
-      </div>
-    );
-  }
+  if (!role) return <AccessRequired user={user} logout={logout} />;
 
   return (
       <Layout>

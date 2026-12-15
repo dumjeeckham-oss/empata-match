@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { auth, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "@/lib/firebase";
+import { registerStaffAccessRequest, resolveStaffRole, type StaffRole } from "@/lib/staffAccess";
 
-export type StaffRole = "admin" | "social_worker";
+export type { StaffRole } from "@/lib/staffAccess";
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -20,10 +21,11 @@ export function useAuth() {
       }
       try {
         const token = await u.getIdTokenResult(true);
-        const claim = token.claims.role;
-        setRole(claim === "admin" || claim === "social_worker" ? claim : null);
+        void registerStaffAccessRequest(u, token.claims).catch(() => undefined);
+        const resolved = await resolveStaffRole(u, token.claims);
+        if (active) setRole(resolved);
       } catch {
-        setRole(null);
+        if (active) setRole(null);
       } finally {
         if (active) setLoading(false);
       }

@@ -5,6 +5,7 @@ import { COUNSELING_COLLECTION, COUNSELING_HANDWRITING_COLLECTION } from "@/lib/
 import { clearAllHandwritingDrafts, clearHandwritingDraft, decodeStrokes, memoTargetKey, type HandwritingMemo, type MemoTargetType } from "@/lib/counselingHandwriting";
 import type { CounselingRecord } from "@/types";
 import { nextCounselingRevision } from "@/lib/counselingRevision";
+import { resolveStaffRole } from "@/lib/staffAccess";
 
 let previousUid: string | null = null;
 onAuthStateChanged(auth, user => {
@@ -33,8 +34,8 @@ function sameTimestamp(a: unknown, b: unknown): boolean {
 export async function requireStaff(): Promise<string> {
   const user = auth.currentUser;
   if (!user) throw new HandwritingConflict("로그인이 필요합니다.");
-  const token = await user.getIdTokenResult();
-  if (!["admin", "social_worker"].includes(String(token.claims.role))) {
+  const role = await resolveStaffRole(user);
+  if (!role) {
     clearAllHandwritingDrafts();
     throw new HandwritingConflict("이 메모에 접근할 직원 권한이 없습니다.");
   }
