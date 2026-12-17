@@ -30,6 +30,7 @@ import { recordMatchingFailure, MATCHING_FAILURE_REASONS, MATCHING_FAILURE_SCORE
 import { getWorkerStatusBadges, isWorkerWaitingForMatch } from "@/lib/statusLifecycle";
 import { matchesWorkerFilters, type WorkerTimeBand } from "@/lib/workerFilters";
 import { getComparableDateValue } from "@/lib/utils";
+import { WorkerScheduleOverview } from "@/components/WorkerScheduleOverview";
 
 const FAILURE_REASONS = MATCHING_FAILURE_REASONS;
 const FAILURE_SCORE_DELTA = MATCHING_FAILURE_SCORE_DELTA;
@@ -79,6 +80,7 @@ const Matching = () => {
     rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string; workerId?: string }>;
   } | null>(null);
   const [failureDialog, setFailureDialog] = useState<{ user: ServiceUser & { id: string }; worker: Worker & { id: string }; score: number } | null>(null);
+  const [workerDetail, setWorkerDetail] = useState<Worker | null>(null);
   const [failureReason, setFailureReason] = useState<string>(FAILURE_REASONS[0]);
   const [failureDetail, setFailureDetail] = useState("");
 
@@ -86,7 +88,7 @@ const Matching = () => {
   const navigate = useNavigate();
 
   const openWorkerDetail = (worker: Worker) => {
-    if (worker.id) navigate(`/workers?detailId=${encodeURIComponent(worker.id)}`);
+    setWorkerDetail(worker);
   };
 
   useEffect(() => {
@@ -941,6 +943,30 @@ const Matching = () => {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!workerDetail} onOpenChange={(open) => !open && setWorkerDetail(null)}>
+        <DialogContent className="max-h-[90vh] w-[95vw] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{workerDetail?.name || "활동지원사"} 상세정보</DialogTitle>
+          </DialogHeader>
+          {workerDetail && <div className="space-y-4">
+            <div className="grid gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <p><span className="text-muted-foreground">상태</span><br /><span className="font-medium">{getWorkerStatusBadges(workerDetail).map((badge) => badge.label).join(" · ") || workerDetail.contractStatus}</span></p>
+              <p><span className="text-muted-foreground">성별 / 나이</span><br /><span className="font-medium">{workerDetail.gender || "미등록"} · {workerDetail.age ? `${workerDetail.age}세` : "나이 미등록"}</span></p>
+              <p><span className="text-muted-foreground">연락처</span><br /><span className="font-medium">{workerDetail.phone || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">근무 시작일</span><br /><span className="font-medium">{workerDetail.serviceStartDate || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">거주 / 희망지역</span><br /><span className="font-medium">{[workerDetail.residenceArea, workerDetail.preferredArea].filter(Boolean).join(" / ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">담당 이용자</span><br /><span className="font-medium">{workerDetail.assignedUserNames?.filter(Boolean).join(", ") || "없음"}</span></p>
+              <p className="sm:col-span-2 lg:col-span-3"><span className="text-muted-foreground">주소</span><br /><span className="font-medium">{workerDetail.address || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">경력</span><br /><span className="font-medium">{workerDetail.experience || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">지원 가능 종류</span><br /><span className="font-medium">{workerDetail.supportTypes?.join(", ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">보유 자격증</span><br /><span className="font-medium">{workerDetail.certificates?.join(", ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">운전 / 동물 알레르기</span><br /><span className="font-medium">운전 {workerDetail.canDrive ? "가능" : "미등록"} · 동물 알레르기 {workerDetail.animalAllergy ? "있음" : "없음"}</span></p>
+              <p className="sm:col-span-2 lg:col-span-3"><span className="text-muted-foreground">특이사항</span><br /><span className="whitespace-pre-wrap font-medium">{workerDetail.notes || "미등록"}</span></p>
+            </div>
+            {workerDetail.id && <div className="rounded-md border p-3"><WorkerScheduleOverview worker={workerDetail as Worker & { id: string }} users={users.filter((user): user is ServiceUser & { id: string } => Boolean(user.id))} /></div>}
+          </div>}
         </DialogContent>
       </Dialog>
     </div>
