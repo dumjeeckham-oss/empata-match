@@ -246,6 +246,7 @@ export interface CounselingRecord {
   targetName: string;
   counselorName: string;
   date: string;
+  title?: string;
   content: string;
   /** 상담 결과 */
   result?: string;

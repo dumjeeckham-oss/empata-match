@@ -51,7 +51,7 @@ const Counseling = () => {
   const { data: workers } = useCollection<Worker>(WORKERS_COLLECTION);
   const { user } = useAuth();
   const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
-  const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), content: "", result: "", category: "일반상담" });
+  const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), title: "", content: "", result: "", category: "일반상담" });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isTargetLocked, setIsTargetLocked] = useState(false);
@@ -115,7 +115,7 @@ const Counseling = () => {
     else await addRecord(payload as any);
     toast({ title: editingRecordId ? "상담기록 수정 완료" : "상담기록 저장 완료" });
     setEditingRecordId(null);
-    setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: loggedInCounselorName, content: "", result: "" }));
+    setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: loggedInCounselorName, title: "", content: "", result: "" }));
     setDialogOpen(false);
   };
 
@@ -152,6 +152,7 @@ const Counseling = () => {
       targetName: target?.name || "",
       counselorName: loggedInCounselorName,
       date: new Date().toISOString().slice(0, 10),
+      title: "",
       content: "",
       result: "",
       category: "일반상담"
@@ -169,6 +170,7 @@ const Counseling = () => {
       targetName: "",
       counselorName: loggedInCounselorName,
       date: new Date().toISOString().slice(0, 10),
+      title: "",
       content: "",
       result: "",
       category: "일반상담"
@@ -186,6 +188,7 @@ const Counseling = () => {
       targetName: record.targetName,
       counselorName: record.counselorName || loggedInCounselorName,
       date: record.date,
+      title: record.title || "",
       content: record.content || "",
       result: record.result || "",
       category: record.category || "일반상담",
@@ -279,7 +282,7 @@ const Counseling = () => {
             <tr><th>작성자</th><td colspan="3">${escapeHtml(r.counselorName || "-")}</td></tr>
             <tr><th>상담분류</th><td>${escapeHtml(r.category)}</td><th>상담방법</th><td>유선</td></tr>
             <tr><th>시작일시</th><td>${escapeHtml(r.date)}</td><th>종료일시</th><td>${escapeHtml(r.date)}</td></tr>
-            <tr><th>제목</th><td colspan="3">${escapeHtml(r.category || "상담")}</td></tr>
+            <tr><th>제목</th><td colspan="3">${escapeHtml(r.title || "-")}</td></tr>
             <tr><th>상담내용</th><td colspan="3" class="content-box">${escapeHtml(r.content)}</td></tr>
             <tr><th>상담결과</th><td colspan="3" class="content-box result-box">${escapeHtml(r.result || "")}</td></tr>
           </table>
@@ -292,7 +295,7 @@ const Counseling = () => {
   const sameNameUsers = termForm.userId ? users.filter((u) => u.name === selectedTermUser?.name) : [];
 
   const filtered = records.filter((r) => {
-    const matchSearch = !search || r.targetName.includes(search) || r.content.includes(search) || r.result?.includes(search);
+    const matchSearch = !search || r.targetName.includes(search) || r.title?.includes(search) || r.content.includes(search) || r.result?.includes(search);
     const matchTarget = filterTarget === "all" || r.targetType === filterTarget;
     return matchSearch && matchTarget;
   }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -510,6 +513,7 @@ const Counseling = () => {
                   <p className="text-sm text-muted-foreground">{form.targetId ? "상담 중 사용하는 임시 자료입니다. 필요한 내용은 정식 상담내용으로 옮겨주세요." : "상담 대상을 선택한 후 손글씨 메모를 사용할 수 있습니다."}</p>
                 </div>
                 <div><Label>상담일</Label><Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} /></div>
+                <div><Label htmlFor="counseling-title">제목</Label><Input id="counseling-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="상담 제목을 입력하세요" /></div>
                 <div><Label htmlFor="counselor-name">상담자 <span className="text-destructive">*</span></Label><Input id="counselor-name" value={form.counselorName} required aria-required="true" onChange={(e) => setForm((f) => ({ ...f, counselorName: e.target.value }))} placeholder="상담자 이름을 입력하세요" /><p className="mt-1 text-xs text-muted-foreground">로그인 계정에 등록된 이름이 기본으로 들어가며, 필요한 경우 직접 수정할 수 있습니다.</p></div>
                 <div><Label>분류</Label>
                   <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
@@ -615,6 +619,7 @@ const Counseling = () => {
                         {!r.counselorName?.trim() && missingCounselorEditId !== r.id && <Button type="button" variant="outline" size="sm" onClick={() => { setMissingCounselorEditId(r.id); setMissingCounselorValue(loggedInCounselorName); }}>상담자 입력</Button>}
                       </div>
                     </div>
+                    {r.title?.trim() && <p className="mb-2 font-medium text-sm">{r.title}</p>}
                     {!r.counselorName?.trim() && missingCounselorEditId === r.id && <div className="mb-3 flex flex-wrap items-end gap-2"><div className="min-w-48 flex-1"><Label htmlFor={`missing-counselor-${r.id}`}>상담자 이름 *</Label><Input id={`missing-counselor-${r.id}`} value={missingCounselorValue} required aria-required="true" onChange={(event) => setMissingCounselorValue(event.target.value)} placeholder="상담자 이름을 입력하세요" /></div><Button type="button" disabled={savingCounselorRecord || !missingCounselorValue.trim()} onClick={() => void saveMissingCounselor(r.id)}>{savingCounselorRecord ? "저장 중..." : "수정 저장"}</Button><Button type="button" variant="outline" disabled={savingCounselorRecord} onClick={() => { setMissingCounselorEditId(""); setMissingCounselorValue(""); }}>취소</Button></div>}
                     <p className="text-xs md:text-sm text-foreground whitespace-pre-wrap leading-relaxed">{r.content}</p>
                   </CardContent>
