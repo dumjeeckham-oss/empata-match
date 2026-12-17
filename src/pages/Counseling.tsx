@@ -19,17 +19,10 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { Edit3, Printer } from "lucide-react";
-import { USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
+import { HANDOVER_STAFF_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
+import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { printDocument } from "@/lib/printDocument";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 
 const escapeHtml = (value: unknown): string => String(value ?? "—")
   .replace(/&/g, "&amp;")
@@ -45,10 +38,14 @@ const uniquePeople = (names: string[] = [], phones: string[] = []) => Array.from
   ])).values(),
 );
 
+const USER_COUNSELING_CATEGORIES = ["일반상담", "민원", "매칭관련", "서비스변경", "계약관련", "기타"];
+const WORKER_COUNSELING_CATEGORIES = ["특이사항", "업무지시", "서비스중단 고민", "기타", "서비스 중단", "모니터링", "고충처리", "교육실시", "갈등조율 요청"];
+
 const Counseling = () => {
   const { data: records, add: addRecord, update: updateRecord } = useCollection<CounselingRecord>("counseling");
   const { data: users } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: workers } = useCollection<Worker>(WORKERS_COLLECTION);
+  const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
   const { user } = useAuth();
   const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
   const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), title: "", content: "", result: "", category: "일반상담" });
@@ -66,6 +63,14 @@ const Counseling = () => {
   const [missingCounselorEditId, setMissingCounselorEditId] = useState("");
   const [missingCounselorValue, setMissingCounselorValue] = useState("");
   const [savingCounselorRecord, setSavingCounselorRecord] = useState(false);
+  const staff = useMemo(() => mergeHandoverStaff(staffRaw || []).filter((person) => person.active), [staffRaw]);
+  const counselorOptions = useMemo(() => {
+    if (!form.counselorName.trim() || staff.some((person) => person.name === form.counselorName)) return staff;
+    return [...staff, { id: `legacy-${form.counselorName}`, name: form.counselorName, role: "기록된 상담자", active: true }];
+  }, [form.counselorName, staff]);
+  const categories = form.targetType === "활동지원사" ? WORKER_COUNSELING_CATEGORIES : USER_COUNSELING_CATEGORIES;
+  const availableCategories = categories.includes(form.category) ? categories : [form.category, ...categories];
+  const defaultCounselorName = staff.some((person) => person.name === loggedInCounselorName) ? loggedInCounselorName : "";
 
   // Termination form
   const [termForm, setTermForm] = useState({
@@ -87,23 +92,32 @@ const Counseling = () => {
         .find((candidate): candidate is string => typeof candidate === "string" && Boolean(candidate.trim()))?.trim() || "";
       if (!active) return;
       setLoggedInCounselorName(name);
-      setForm((current) => current.counselorName.trim() ? current : { ...current, counselorName: name });
     }).catch(() => {
       if (!active) return;
       const name = user.displayName?.trim() || "";
       setLoggedInCounselorName(name);
-      setForm((current) => current.counselorName.trim() ? current : { ...current, counselorName: name });
     });
     return () => { active = false; };
   }, [user]);
+
+  useEffect(() => {
+    if (staffLoading || !loggedInCounselorName) return;
+    setForm((current) => current.counselorName.trim() ? current : {
+      ...current,
+      counselorName: staff.some((person) => person.name === loggedInCounselorName) ? loggedInCounselorName : "",
+    });
+  }, [loggedInCounselorName, staff, staffLoading]);
 
   const targets = form.targetType === "이용자" ? users : workers;
 
   const handleSaveRecord = async () => {
     const counselorName = form.counselorName.trim();
-    if (!counselorName) {
-      toast({ title: "상담자를 입력해주세요", description: "상담자 이름은 필수 항목입니다.", variant: "destructive" });
-      document.getElementById("counselor-name")?.focus();
+    if (!counselorName || !counselorOptions.some((person) => person.name === counselorName)) {
+      toast({ title: "상담직원을 선택해주세요", description: "현재 전담인력 명단에서 상담직원을 선택해야 합니다.", variant: "destructive" });
+      return;
+    }
+    if (staffLoading || staffError) {
+      toast({ title: "상담직원 명단을 확인할 수 없습니다", description: "명단을 불러온 뒤 다시 저장해주세요.", variant: "destructive" });
       return;
     }
     if (!form.targetId || !form.content) {
@@ -115,14 +129,14 @@ const Counseling = () => {
     else await addRecord(payload as any);
     toast({ title: editingRecordId ? "상담기록 수정 완료" : "상담기록 저장 완료" });
     setEditingRecordId(null);
-    setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: loggedInCounselorName, title: "", content: "", result: "" }));
+    setForm((f) => ({ ...f, targetId: "", targetName: "", counselorName: defaultCounselorName, title: "", content: "", result: "" }));
     setDialogOpen(false);
   };
 
   const saveMissingCounselor = async (recordId: string) => {
     const counselorName = missingCounselorValue.trim();
-    if (!counselorName) {
-      toast({ title: "상담자를 입력해주세요", description: "상담자 이름은 필수 항목입니다.", variant: "destructive" });
+    if (!counselorName || !staff.some((person) => person.name === counselorName)) {
+      toast({ title: "상담직원을 선택해주세요", description: "현재 전담인력 명단에서 선택해주세요.", variant: "destructive" });
       return;
     }
     setSavingCounselorRecord(true);
@@ -150,12 +164,12 @@ const Counseling = () => {
       targetType: type,
       targetId: id,
       targetName: target?.name || "",
-      counselorName: loggedInCounselorName,
+      counselorName: defaultCounselorName,
       date: new Date().toISOString().slice(0, 10),
       title: "",
       content: "",
       result: "",
-      category: "일반상담"
+      category: type === "활동지원사" ? WORKER_COUNSELING_CATEGORIES[0] : USER_COUNSELING_CATEGORIES[0]
     });
     setEditingRecordId(null);
     setIsTargetLocked(true);
@@ -168,12 +182,12 @@ const Counseling = () => {
       targetType: "이용자",
       targetId: "",
       targetName: "",
-      counselorName: loggedInCounselorName,
+      counselorName: defaultCounselorName,
       date: new Date().toISOString().slice(0, 10),
       title: "",
       content: "",
       result: "",
-      category: "일반상담"
+      category: USER_COUNSELING_CATEGORIES[0]
     });
     setEditingRecordId(null);
     setIsTargetLocked(false);
@@ -404,53 +418,28 @@ const Counseling = () => {
             <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto" onPointerDownOutside={(event) => event.preventDefault()}>
               <DialogHeader><DialogTitle>{editingRecordId ? "상담기록 수정" : "상담기록 작성"}</DialogTitle></DialogHeader>
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div><Label>대상 유형</Label>
-                    {isTargetLocked ? (
-                      <Input value={form.targetType} disabled />
-                    ) : (
-                      <Select value={form.targetType} onValueChange={(v: any) => setForm((f) => ({ ...f, targetType: v, targetId: "", targetName: "" }))}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="이용자">이용자</SelectItem>
-                          <SelectItem value="활동지원사">활동지원사</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </div>
-                  <div><Label>대상자</Label>
-                    {isTargetLocked ? (
-                      <Input value={form.targetName} disabled />
-                    ) : (
-                      <div className="rounded-md border bg-background">
-  <Command shouldFilter={false}>
-    <CommandInput
-      placeholder="이름 또는 연락처 검색..."
-      value={targetSearch}
-      onValueChange={setTargetSearch}
-    />
-    <CommandList className="max-h-48">
-      <CommandEmpty>검색된 대상자가 없습니다.</CommandEmpty>
-      <CommandGroup>
-        {targetOptions.filter((target) => !!target.id).map((target) => (
-          <CommandItem
-            key={target.id}
-            value={target.id}
-            onSelect={() => {
-              handleSelectTarget(target.id!);
-              setTargetSearch(target.name);
-            }}
-          >
-            <span>{target.name}</span>
-            <span className="ml-auto text-xs text-muted-foreground">{target.phone || "연락처 없음"}</span>
-          </CommandItem>
-        ))}
-      </CommandGroup>
-    </CommandList>
-  </Command>
-</div>
-                    )}
-                  </div>
+                <div className="space-y-2">
+                  <Label>대상 유형</Label>
+                  {isTargetLocked ? <p className="rounded-md bg-muted px-3 py-2 text-sm font-medium">{form.targetType}</p> : <div className="flex gap-2">
+                    {(["이용자", "활동지원사"] as const).map((type) => <Button key={type} type="button" variant={form.targetType === type ? "default" : "outline"} aria-pressed={form.targetType === type} onClick={() => {
+                      setForm((current) => ({ ...current, targetType: type, targetId: "", targetName: "", category: type === "활동지원사" ? WORKER_COUNSELING_CATEGORIES[0] : USER_COUNSELING_CATEGORIES[0] }));
+                      setTargetSearch("");
+                    }}>{type}</Button>)}
+                  </div>}
+                  <Label htmlFor="counseling-target-search">{form.targetType} 선택</Label>
+                  {isTargetLocked ? <Input value={form.targetName} disabled /> : <>
+                    <Input id="counseling-target-search" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder="이름 또는 연락처 검색" />
+                    <div role="listbox" aria-label={`${form.targetType} 선택 목록`} className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-1 sm:grid-cols-2">
+                      {targetOptions.filter((target) => !!target.id).map((target) => <Button key={target.id} type="button" variant={form.targetId === target.id ? "secondary" : "ghost"} role="option" aria-selected={form.targetId === target.id} className="h-auto min-h-10 justify-between whitespace-normal px-3 py-2 text-left" onClick={() => {
+                        handleSelectTarget(target.id!);
+                        setTargetSearch(target.name || "");
+                      }}>
+                        <span className="font-medium">{target.name || "이름 미등록"}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">{target.phone || "연락처 없음"}</span>
+                      </Button>)}
+                      {targetOptions.filter((target) => !!target.id).length === 0 && <p className="col-span-full px-3 py-5 text-center text-sm text-muted-foreground">검색된 대상자가 없습니다.</p>}
+                    </div>
+                  </>}
                 </div>
                 {form.targetId && form.targetType === "이용자" && (() => {
                   const u = users.find((u) => u?.id === form.targetId);
@@ -514,12 +503,19 @@ const Counseling = () => {
                 </div>
                 <div><Label>상담일</Label><Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} /></div>
                 <div><Label htmlFor="counseling-title">제목</Label><Input id="counseling-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="상담 제목을 입력하세요" /></div>
-                <div><Label htmlFor="counselor-name">상담자 <span className="text-destructive">*</span></Label><Input id="counselor-name" value={form.counselorName} required aria-required="true" onChange={(e) => setForm((f) => ({ ...f, counselorName: e.target.value }))} placeholder="상담자 이름을 입력하세요" /><p className="mt-1 text-xs text-muted-foreground">로그인 계정에 등록된 이름이 기본으로 들어가며, 필요한 경우 직접 수정할 수 있습니다.</p></div>
+                <div><Label htmlFor="counselor-name">상담직원 <span className="text-destructive">*</span></Label>
+                  <Select value={form.counselorName || "none"} onValueChange={(name) => setForm((current) => ({ ...current, counselorName: name === "none" ? "" : name }))} disabled={staffLoading || Boolean(staffError)}>
+                    <SelectTrigger id="counselor-name" aria-label="상담직원 선택"><SelectValue placeholder={staffLoading ? "명단 불러오는 중" : "상담직원 선택"} /></SelectTrigger>
+                    <SelectContent><SelectItem value="none">상담직원 선택</SelectItem>{counselorOptions.map((person) => <SelectItem key={person.id} value={person.name}>{person.role} {person.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">등록된 전담인력 중 선택하며, 로그인 계정 이름이 명단에 있으면 기본 선택됩니다.</p>
+                  {staffError && <p className="text-xs text-destructive">상담직원 명단을 불러오지 못했습니다. 연결 상태를 확인해 주세요.</p>}
+                </div>
                 <div><Label>분류</Label>
                   <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {["일반상담", "민원", "매칭관련", "서비스변경", "계약관련", "기타"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                      {availableCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -616,11 +612,11 @@ const Counseling = () => {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs text-muted-foreground">{r.date} · {r.counselorName || "상담자 미입력"}</span>
-                        {!r.counselorName?.trim() && missingCounselorEditId !== r.id && <Button type="button" variant="outline" size="sm" onClick={() => { setMissingCounselorEditId(r.id); setMissingCounselorValue(loggedInCounselorName); }}>상담자 입력</Button>}
+                    {!r.counselorName?.trim() && missingCounselorEditId !== r.id && <Button type="button" variant="outline" size="sm" onClick={() => { setMissingCounselorEditId(r.id); setMissingCounselorValue(defaultCounselorName); }}>상담자 입력</Button>}
                       </div>
                     </div>
                     {r.title?.trim() && <p className="mb-2 font-medium text-sm">{r.title}</p>}
-                    {!r.counselorName?.trim() && missingCounselorEditId === r.id && <div className="mb-3 flex flex-wrap items-end gap-2"><div className="min-w-48 flex-1"><Label htmlFor={`missing-counselor-${r.id}`}>상담자 이름 *</Label><Input id={`missing-counselor-${r.id}`} value={missingCounselorValue} required aria-required="true" onChange={(event) => setMissingCounselorValue(event.target.value)} placeholder="상담자 이름을 입력하세요" /></div><Button type="button" disabled={savingCounselorRecord || !missingCounselorValue.trim()} onClick={() => void saveMissingCounselor(r.id)}>{savingCounselorRecord ? "저장 중..." : "수정 저장"}</Button><Button type="button" variant="outline" disabled={savingCounselorRecord} onClick={() => { setMissingCounselorEditId(""); setMissingCounselorValue(""); }}>취소</Button></div>}
+                    {!r.counselorName?.trim() && missingCounselorEditId === r.id && <div className="mb-3 flex flex-wrap items-end gap-2"><div className="min-w-48 flex-1"><Label htmlFor={`missing-counselor-${r.id}`}>상담직원 *</Label><Select value={missingCounselorValue || "none"} onValueChange={(value) => setMissingCounselorValue(value === "none" ? "" : value)} disabled={staffLoading || Boolean(staffError)}><SelectTrigger id={`missing-counselor-${r.id}`} aria-label="상담직원 선택"><SelectValue placeholder="상담직원 선택" /></SelectTrigger><SelectContent><SelectItem value="none">상담직원 선택</SelectItem>{staff.map((person) => <SelectItem key={person.id} value={person.name}>{person.role} {person.name}</SelectItem>)}</SelectContent></Select></div><Button type="button" disabled={savingCounselorRecord || !missingCounselorValue.trim() || staffLoading || Boolean(staffError)} onClick={() => void saveMissingCounselor(r.id)}>{savingCounselorRecord ? "저장 중..." : "수정 저장"}</Button><Button type="button" variant="outline" disabled={savingCounselorRecord} onClick={() => { setMissingCounselorEditId(""); setMissingCounselorValue(""); }}>취소</Button></div>}
                     <p className="text-xs md:text-sm text-foreground whitespace-pre-wrap leading-relaxed">{r.content}</p>
                   </CardContent>
                 </Card>
