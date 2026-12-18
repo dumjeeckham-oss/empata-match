@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useCollection } from "@/hooks/useFirestore";
 import { useAuth } from "@/hooks/useAuth";
 import { CounselingHandwritingEntry, PendingHandwritingMemos } from "@/components/CounselingHandwritingEntry";
-import { type ServiceUser, type Worker, type CounselingRecord, TERMINATION_REASONS } from "@/types";
+import { type ServiceUser, type Worker, type CounselingRecord, type MatchingHistoryRecord, TERMINATION_REASONS } from "@/types";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,9 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { Edit3, Printer } from "lucide-react";
-import { HANDOVER_STAFF_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
+import { HANDOVER_STAFF_COLLECTION, MATCHING_HISTORY_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
+import { getCounselingTargetIdsForDate } from "@/lib/counselingAssignmentHistory";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { printDocument } from "@/lib/printDocument";
 
@@ -46,6 +47,7 @@ const Counseling = () => {
   const { data: users } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: workers } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
+  const { data: matchingHistoryRaw, loading: matchingHistoryLoading, error: matchingHistoryError } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
   const { user } = useAuth();
   const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
   const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), title: "", content: "", result: "", category: "일반상담" });
@@ -63,6 +65,7 @@ const Counseling = () => {
   const [missingCounselorEditId, setMissingCounselorEditId] = useState("");
   const [missingCounselorValue, setMissingCounselorValue] = useState("");
   const [savingCounselorRecord, setSavingCounselorRecord] = useState(false);
+  const matchingHistory = useMemo(() => matchingHistoryRaw || [], [matchingHistoryRaw]);
   const staff = useMemo(() => mergeHandoverStaff(staffRaw || []).filter((person) => person.active), [staffRaw]);
   const counselorOptions = useMemo(() => {
     if (!form.counselorName.trim() || staff.some((person) => person.name === form.counselorName)) return staff;
@@ -71,6 +74,16 @@ const Counseling = () => {
   const categories = form.targetType === "활동지원사" ? WORKER_COUNSELING_CATEGORIES : USER_COUNSELING_CATEGORIES;
   const availableCategories = categories.includes(form.category) ? categories : [form.category, ...categories];
   const defaultCounselorName = staff.some((person) => person.name === loggedInCounselorName) ? loggedInCounselorName : "";
+  const datedTargetIds = useMemo(() => matchingHistoryLoading || matchingHistoryError
+    ? { userIds: [], workerIds: [] }
+    : getCounselingTargetIdsForDate(
+      form.date,
+      (users || []).filter((person): person is ServiceUser & { id: string } => Boolean(person.id)),
+      (workers || []).filter((person): person is Worker & { id: string } => Boolean(person.id)),
+      matchingHistory,
+    ),
+  [form.date, matchingHistory, matchingHistoryError, matchingHistoryLoading, users, workers]);
+  const eligibleTargetIds = form.targetType === "이용자" ? datedTargetIds.userIds : datedTargetIds.workerIds;
 
   // Termination form
   const [termForm, setTermForm] = useState({
@@ -108,6 +121,14 @@ const Counseling = () => {
     });
   }, [loggedInCounselorName, staff, staffLoading]);
 
+  useEffect(() => {
+    if (matchingHistoryLoading || matchingHistoryError || !form.targetId || eligibleTargetIds.includes(form.targetId)) return;
+    setForm((current) => current.targetId === form.targetId ? { ...current, targetId: "", targetName: "" } : current);
+    setIsTargetLocked(false);
+    setTargetSearch("");
+    toast({ title: "상담일에 담당 이력이 없습니다", description: "날짜에 맞는 이용자 또는 활동지원사를 다시 선택해주세요." });
+  }, [eligibleTargetIds, form.date, form.targetId, matchingHistoryError, matchingHistoryLoading]);
+
   const targets = form.targetType === "이용자" ? users : workers;
 
   const handleSaveRecord = async () => {
@@ -118,6 +139,14 @@ const Counseling = () => {
     }
     if (staffLoading || staffError) {
       toast({ title: "상담직원 명단을 확인할 수 없습니다", description: "명단을 불러온 뒤 다시 저장해주세요.", variant: "destructive" });
+      return;
+    }
+    if (matchingHistoryLoading || matchingHistoryError) {
+      toast({ title: "매칭 이력을 확인할 수 없습니다", description: "이력을 불러온 뒤 상담일과 대상을 확인해주세요.", variant: "destructive" });
+      return;
+    }
+    if (!eligibleTargetIds.includes(form.targetId)) {
+      toast({ title: "상담일 기준 담당 대상을 선택해주세요", description: "입력한 날짜에 매칭되어 있던 대상자만 선택할 수 있습니다.", variant: "destructive" });
       return;
     }
     if (!form.targetId || !form.content) {
@@ -315,16 +344,20 @@ const Counseling = () => {
   }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   // Filter candidate lists based on candidateSearch
+  const candidateTargetIds = candidateTab === "이용자" ? datedTargetIds.userIds : datedTargetIds.workerIds;
   const filteredCandidates = (candidateTab === "이용자" ? users : workers).filter((c) =>
-    c.name.toLowerCase().includes(candidateSearch.toLowerCase()) ||
-    (c.phone && c.phone.includes(candidateSearch))
+    !!c.id && candidateTargetIds.includes(c.id) && (
+      c.name.toLowerCase().includes(candidateSearch.toLowerCase()) ||
+      (c.phone && c.phone.includes(candidateSearch))
+    )
   );
 
   const targetOptions = useMemo(() => (form.targetType === "이용자" ? users : workers)
     .filter((target) => {
+      if (!target.id || !eligibleTargetIds.includes(target.id)) return false;
       const query = targetSearch.trim().toLowerCase();
       return !query || target.name.toLowerCase().includes(query) || String(target.phone || "").includes(query);
-    }), [form.targetType, targetSearch, users, workers]);
+    }), [eligibleTargetIds, form.targetType, targetSearch, users, workers]);
   return (
     <div>
       <PendingHandwritingMemos targetName={(type, id) => (type === "이용자" ? users : workers).find(person => person.id === id)?.name || "상담 대상"} />
@@ -427,6 +460,7 @@ const Counseling = () => {
                     }}>{type}</Button>)}
                   </div>}
                   <Label htmlFor="counseling-target-search">{form.targetType} 선택</Label>
+                  <p className="text-xs text-muted-foreground">상담일 {form.date} 기준 담당 이력이 있는 대상자만 선택할 수 있습니다.</p>
                   {isTargetLocked ? <Input value={form.targetName} disabled /> : <>
                     <Input id="counseling-target-search" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder="이름 또는 연락처 검색" />
                     <div role="listbox" aria-label={`${form.targetType} 선택 목록`} className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-1 sm:grid-cols-2">
@@ -437,7 +471,7 @@ const Counseling = () => {
                         <span className="font-medium">{target.name || "이름 미등록"}</span>
                         <span className="ml-2 text-xs text-muted-foreground">{target.phone || "연락처 없음"}</span>
                       </Button>)}
-                      {targetOptions.filter((target) => !!target.id).length === 0 && <p className="col-span-full px-3 py-5 text-center text-sm text-muted-foreground">검색된 대상자가 없습니다.</p>}
+                      {targetOptions.length === 0 && <p className="col-span-full px-3 py-5 text-center text-sm text-muted-foreground">{matchingHistoryLoading ? "매칭 이력을 불러오는 중입니다..." : matchingHistoryError ? "매칭 이력을 불러오지 못했습니다." : eligibleTargetIds.length ? "검색된 대상자가 없습니다." : `상담일 ${form.date}에 담당 관계가 확인되는 ${form.targetType}가 없습니다.`}</p>}
                     </div>
                   </>}
                 </div>
