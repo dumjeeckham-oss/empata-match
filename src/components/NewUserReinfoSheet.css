@@ -1,0 +1,49 @@
+.reinfo-sheet {
+  --paper: 0 0% 100%;
+  --ink: 0 0% 0%;
+  width: 200mm;
+  height: 287mm;
+  box-sizing: border-box;
+  padding: 11mm 1mm 2mm;
+  background: hsl(var(--paper));
+  color: hsl(var(--ink));
+  font-family: "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font-size: 10pt;
+  line-height: 1.38;
+  display: flex;
+  flex-direction: column;
+  letter-spacing: 0;
+}
+.reinfo-heading { flex: none; text-align: center; margin-bottom: 1mm; }
+.reinfo-heading p { margin: 0; font-size: 12pt; font-weight: 700; }
+.reinfo-heading h2 { margin: 0; font-size: 19pt; line-height: 1.35; font-weight: 900; }
+.reinfo-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.reinfo-sheet th, .reinfo-sheet td { border: .25mm solid hsl(var(--ink)); padding: .8mm 1mm; text-align: center; overflow-wrap: anywhere; vertical-align: middle; }
+.reinfo-profile { flex: none; font-size: 10pt; }
+.reinfo-profile th { font-weight: 700; }
+.reinfo-profile .reinfo-address { height: 14mm; }
+.reinfo-profile .reinfo-service { height: 11mm; }
+.reinfo-profile .reinfo-method { text-align: left; font-weight: 700; white-space: nowrap; font-size: 9pt; }
+.reinfo-main { border: .25mm solid hsl(var(--ink)); margin-top: 1mm; padding: 0 1mm; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.reinfo-main h3 { text-align: center; margin: 0; font-size: 12pt; font-weight: 800; line-height: 1.5; }
+.reinfo-copy { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+.reinfo-copy p { margin: 0; }
+.reinfo-copy .reinfo-indent { padding-left: 3mm; }
+.reinfo-screening { width: 87% !important; margin: 1mm auto 2mm; font-size: 9.5pt; }
+.reinfo-confirm { flex: none; text-align: center; font-weight: 800; font-size: 11.5pt; line-height: 1.7; margin: 3mm 0 4mm; }
+.reinfo-signatures { flex: none; padding: 0 0 0 5mm; font-size: 10pt; line-height: 1.9; }
+.reinfo-date { text-align: center; }
+.reinfo-sign { text-align: right; }
+.reinfo-sign span { display: inline-block; min-width: 41mm; border-bottom: .25mm solid hsl(var(--ink)); text-align: right; }
+.reinfo-logo { flex: none; width: 70mm; height: 15mm; object-fit: contain; align-self: center; margin-top: 4mm; }
+.reinfo-preview { overflow-x: auto; }
+.reinfo-preview .reinfo-sheet { margin: 0 auto; }
+.reinfo-print-root { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 5mm; }
+  html:has(.reinfo-print-root), body:has(.reinfo-print-root) { width: 200mm !important; height: 287mm !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+  body:has(> .reinfo-print-root) > :not(.reinfo-print-root) { display: none !important; }
+  .reinfo-print-root { display: block !important; margin: 0; padding: 0; }
+  .reinfo-sheet { margin: 0 !important; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .reinfo-sheet table, .reinfo-sheet tr { break-inside: avoid; }
+}

@@ -41,6 +41,7 @@ const navGroups: NavGroup[] = [
     { path: "/terminations", label: "종결확인서", icon: "📄" },
     { path: "/handovers", label: "인계·인수서", icon: "🔁" },
     { path: "/salary-changes", label: "급여변경 사유서", icon: "💳" },
+    { path: "/new-user-reinfo", label: "신규이용자 재안내 확인서", icon: "📄" },
   ] },
   { id: "features", label: "기능", icon: "🧰", items: [
     { path: "/event-forms", label: "행사·교육 신청", icon: "📋" },
@@ -60,6 +61,7 @@ const preloadPath = (path: string) => {
     "/matching": () => import("@/pages/Matching"), "/substitute-search": () => import("@/pages/SubstituteSearch"),
     "/counseling": () => import("@/pages/Counseling"), "/terminations": () => import("@/pages/Terminations"),
     "/handovers": () => import("@/pages/Handovers"), "/salary-changes": () => import("@/pages/SalaryChanges"),
+    "/new-user-reinfo": () => import("@/pages/NewUserReinfo"),
     "/event-forms": () => import("@/pages/EventForms"), "/manual": () => import("@/pages/Manual"), "/kpi": () => import("@/pages/Kpi"),
     "/healing": () => import("@/pages/Healing"), "/healing/quotes": () => import("@/pages/QuoteAdmin"),
   };
@@ -291,7 +293,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       </div>
 
       <main className="app-main min-w-0 flex-1" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { touchStart.current = null; }}>
-        {tabs.map((tab) => <div key={tab.id} hidden={tab.id !== activeTabId} aria-hidden={tab.id !== activeTabId} className={cn("min-w-0 px-3 py-4 sm:p-4 md:p-6 max-w-7xl mx-auto", tab.id === activeTabId && "animate-fade-in transition-all duration-150", tab.id === activeTabId && swipeDirection === "left" && "-translate-x-4 opacity-60", tab.id === activeTabId && swipeDirection === "right" && "translate-x-4 opacity-60")}>{renderWorkspace(tab.location)}</div>)}
+        {tabs.map((tab) => <div key={tab.id} hidden={tab.id !== activeTabId} aria-hidden={tab.id !== activeTabId} className={cn("min-w-0 px-3 py-4 sm:p-4 md:p-6 max-w-7xl mx-auto", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && "animate-fade-in transition-all duration-150", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && swipeDirection === "left" && "-translate-x-4 opacity-60", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && swipeDirection === "right" && "translate-x-4 opacity-60")}>{renderWorkspace(tab.location)}</div>)}
       </main>
     </div>
   );

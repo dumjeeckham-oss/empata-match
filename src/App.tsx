@@ -35,6 +35,7 @@ const Handovers = lazyWithRetry(() => import("@/pages/Handovers"));
 const Manual = lazyWithRetry(() => import("@/pages/Manual"));
 const WaitingLedger = lazyWithRetry(() => import("@/pages/WaitingLedger"));
 const SalaryChanges = lazyWithRetry(() => import("@/pages/SalaryChanges"));
+const NewUserReinfo = lazyWithRetry(() => import("@/pages/NewUserReinfo"));
 const NotFound = lazyWithRetry(() => import("@/pages/NotFound"));
 const EventForms = lazyWithRetry(() => import("@/pages/EventForms"));
 const EventFormEditor = lazyWithRetry(() => import("@/pages/EventFormEditor"));
@@ -93,6 +94,7 @@ const AuthenticatedApp = () => {
             <Route path="/manual" element={<ErrorBoundary><Manual /></ErrorBoundary>} />
             <Route path="/waiting-ledger" element={<ErrorBoundary><WaitingLedger /></ErrorBoundary>} />
             <Route path="/salary-changes" element={<ErrorBoundary><SalaryChanges /></ErrorBoundary>} />
+            <Route path="/new-user-reinfo" element={<ErrorBoundary><NewUserReinfo /></ErrorBoundary>} />
             <Route path="/event-forms" element={<ErrorBoundary><EventForms /></ErrorBoundary>} />
             <Route path="/event-forms/:formId/edit" element={<ErrorBoundary><EventFormEditor /></ErrorBoundary>} />
             <Route path="/event-forms/:formId/results" element={<ErrorBoundary><EventFormResults /></ErrorBoundary>} />

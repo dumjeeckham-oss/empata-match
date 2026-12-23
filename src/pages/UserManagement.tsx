@@ -2,6 +2,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { RegistrationHandwriting } from "@/components/RegistrationHandwriting";
+import { StickySearch } from "@/components/StickySearch";
 import { registrationHandwritingApi } from "@/lib/registrationHandwritingApi";
 import { useCollection } from "@/hooks/useFirestore";
 import { type ServiceUser, type Worker, type CounselingRecord, type MatchingHistoryRecord, type HandoverDocument, type DocumentMatchingHistoryEntry, type MatchingHistoryReason, type WeeklySchedule, DISABILITY_TYPES, SUPPORT_TYPES, ENVIRONMENT_TAGS, VOUCHER_HOURS, TERMINATION_REASONS } from "@/types";
@@ -2471,7 +2472,7 @@ const UserManagement = () => {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5 xl:items-start">
         <section className="space-y-4 xl:col-span-3">
-          <Card className="sticky top-28 z-20 shadow-sm">
+          <StickySearch><Card className="shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
@@ -2486,7 +2487,7 @@ const UserManagement = () => {
                 </TabsList>
               </Tabs>
             </CardContent>
-          </Card>
+          </Card></StickySearch>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filtered.length === 0 ? (

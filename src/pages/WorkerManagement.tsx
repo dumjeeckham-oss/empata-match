@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, useState, useEffect } from "react";
 import { RegistrationHandwriting } from "@/components/RegistrationHandwriting";
+import { StickySearch } from "@/components/StickySearch";
 import { registrationHandwritingApi } from "@/lib/registrationHandwritingApi";
 import { useCollection } from "@/hooks/useFirestore";
 import { type Worker, type ServiceUser, type CounselingRecord, type MatchingHistoryRecord, type DocumentMatchingHistoryEntry, WORKER_REJECTION_TYPES, EXPERIENCE_OPTIONS, SUPPORT_TYPES } from "@/types";
@@ -1322,7 +1323,7 @@ const WorkerManagement = () => {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5 xl:items-start">
         <section className="space-y-4 xl:col-span-3">
-          <Card className="sticky top-28 z-20 shadow-sm">
+          <StickySearch><Card className="shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 활동지원사 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
@@ -1353,7 +1354,7 @@ const WorkerManagement = () => {
                 </div>
               </div>
             </CardContent>
-          </Card>
+          </Card></StickySearch>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filtered.length === 0 ? (
