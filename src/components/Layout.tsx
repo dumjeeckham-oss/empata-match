@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, type Location } from "react-router-dom";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,24 @@ const preloadPath = (path: string) => {
   if (loader) void loader();
 };
 
-const Layout = ({ children }: { children: React.ReactNode }) => {
+type WorkspaceTab = { id: number; location: Location };
+type LayoutProps = { renderWorkspace: (location: Location) => React.ReactNode };
+
+const routeLabel = (pathname: string) => {
+  const exact = flattenNavGroups(navGroups).find((item) => item.path === pathname);
+  if (exact) return exact.label;
+  if (pathname.startsWith("/event-forms/") && pathname.endsWith("/edit")) return "신청서 편집";
+  if (pathname.startsWith("/event-forms/") && pathname.endsWith("/results")) return "신청 결과";
+  if (pathname === "/termination/new") return "종결확인서 작성";
+  if (pathname === "/handover/new") return "인계·인수서 작성";
+  if (pathname === "/healing/quotes") return "마음쉼터 관리";
+  if (pathname === "/staff-management") return "전담인력 관리";
+  if (pathname === "/waiting-ledger") return "대기자 명단";
+  if (pathname === "/kpi") return "성과관리";
+  return "작업공간";
+};
+
+const Layout = ({ renderWorkspace }: LayoutProps) => {
   const { logout, role, user } = useAuth();
   const [appTheme, setAppTheme] = useState<AppThemeId>(() => readAppTheme(user?.uid));
   const canAccessKpiMenu = role === "admin" || role === "social_worker";
@@ -81,10 +98,56 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   const visibleNavItems = flattenNavGroups(visibleNavGroups);
   const location = useLocation();
   const navigate = useNavigate();
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, location }]);
+  const [activeTabId, setActiveTabId] = useState(1);
+  const [nextTabId, setNextTabId] = useState(2);
+  const [tabLimitMessage, setTabLimitMessage] = useState("");
   const mobileNav = useRef<HTMLElement | null>(null);
   const touchStart = useRef<SwipePoint | null>(null);
   const [swipeDirection, setSwipeDirection] = useState<"left" | "right" | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTabs((current) => current.map((tab) => tab.id === activeTabId ? { ...tab, location } : tab));
+  }, [activeTabId, location]);
+
+  const openWorkspace = () => {
+    if (tabs.length >= 5) {
+      setTabLimitMessage("작업공간은 최대 5개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
+      window.setTimeout(() => setTabLimitMessage(""), 3500);
+      return;
+    }
+    const id = nextTabId;
+    setNextTabId((current) => current + 1);
+    setTabs((current) => [...current, { id, location: { ...location, pathname: "/", search: "", hash: "", state: null, key: `workspace-${id}` } }]);
+    setActiveTabId(id);
+    navigate("/");
+  };
+
+  const selectWorkspace = (tab: WorkspaceTab) => {
+    setTabLimitMessage("");
+    setActiveTabId(tab.id);
+    if (tab.location.pathname !== location.pathname || tab.location.search !== location.search || tab.location.hash !== location.hash) {
+      navigate(`${tab.location.pathname}${tab.location.search}${tab.location.hash}`, { state: tab.location.state });
+    }
+  };
+
+  const closeWorkspace = (event: React.MouseEvent, tabId: number) => {
+    event.stopPropagation();
+    if (tabs.length === 1) {
+      navigate("/");
+      setTabs([{ id: tabId, location: { ...location, pathname: "/", search: "", hash: "", state: null } }]);
+      return;
+    }
+    const closingIndex = tabs.findIndex((tab) => tab.id === tabId);
+    const remaining = tabs.filter((tab) => tab.id !== tabId);
+    setTabs(remaining);
+    if (tabId === activeTabId) {
+      const next = remaining[Math.min(closingIndex, remaining.length - 1)];
+      setActiveTabId(next.id);
+      navigate(`${next.location.pathname}${next.location.search}${next.location.hash}`, { state: next.location.state });
+    }
+  };
 
   useEffect(() => {
     setSwipeDirection(null);
@@ -212,8 +275,23 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
         </nav>
       </header>
 
+      <div className="border-b bg-muted/40 px-3 sm:px-6" role="tablist" aria-label="작업공간">
+        <div className="mx-auto flex max-w-7xl items-end gap-1 overflow-x-auto pt-2">
+          {tabs.map((tab, index) => {
+            const active = tab.id === activeTabId;
+            return <button key={tab.id} type="button" role="tab" aria-selected={active} onClick={() => selectWorkspace(tab)} className={cn("group inline-flex max-w-[220px] min-w-[132px] items-center gap-2 rounded-t-lg border border-b-0 px-3 py-2 text-sm", active ? "bg-background font-semibold text-foreground" : "bg-muted/60 text-muted-foreground hover:bg-background/70")}>
+              <span className="truncate">{routeLabel(tab.location.pathname) || `작업공간 ${index + 1}`}</span>
+              <span role="button" aria-label={`${routeLabel(tab.location.pathname)} 탭 닫기`} onClick={(event) => closeWorkspace(event, tab.id)} className="ml-auto rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground">×</span>
+            </button>;
+          })}
+          <button type="button" onClick={openWorkspace} disabled={tabs.length >= 5} aria-label="새 작업공간 열기" title={tabs.length >= 5 ? "작업공간은 최대 5개까지 열 수 있습니다" : "새 작업공간 열기"} className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-lg text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">+</button>
+          <span className="mb-2 ml-auto shrink-0 text-xs text-muted-foreground">{tabs.length}/5</span>
+        </div>
+        {tabLimitMessage && <p role="status" className="mx-auto max-w-7xl pb-2 text-xs text-destructive">{tabLimitMessage}</p>}
+      </div>
+
       <main className="app-main min-w-0 flex-1" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { touchStart.current = null; }}>
-        <div className={cn("min-w-0 px-3 py-4 sm:p-4 md:p-6 max-w-7xl mx-auto animate-fade-in transition-all duration-150", swipeDirection === "left" && "-translate-x-4 opacity-60", swipeDirection === "right" && "translate-x-4 opacity-60")}>{children}</div>
+        {tabs.map((tab) => <div key={tab.id} hidden={tab.id !== activeTabId} aria-hidden={tab.id !== activeTabId} className={cn("min-w-0 px-3 py-4 sm:p-4 md:p-6 max-w-7xl mx-auto", tab.id === activeTabId && "animate-fade-in transition-all duration-150", tab.id === activeTabId && swipeDirection === "left" && "-translate-x-4 opacity-60", tab.id === activeTabId && swipeDirection === "right" && "translate-x-4 opacity-60")}>{renderWorkspace(tab.location)}</div>)}
       </main>
     </div>
   );

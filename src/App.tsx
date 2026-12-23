@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, type Location } from "react-router-dom";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
@@ -74,10 +74,9 @@ const AuthenticatedApp = () => {
   if (!user) return <Login />;
   if (!role) return <AccessRequired user={user} logout={logout} />;
 
-  return (
-      <Layout>
+  const renderWorkspace = (workspaceLocation: Location) => (
         <ErrorBoundary>
-          <Routes>
+          <Routes location={workspaceLocation}>
             <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
             <Route path="/login" element={<Navigate to="/" replace />} />
             <Route path="/work-board" element={<ErrorBoundary><WorkBoard /></ErrorBoundary>} />
@@ -103,8 +102,9 @@ const AuthenticatedApp = () => {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </ErrorBoundary>
-      </Layout>
   );
+
+  return <Layout renderWorkspace={renderWorkspace} />;
 };
 
 const App = () => {
