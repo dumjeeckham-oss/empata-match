@@ -1414,6 +1414,12 @@ const UserManagement = () => {
     });
   };
 
+  const openSuccessorHandover = (user: ServiceUser & { id: string }, entry: DocumentMatchingHistoryEntry) => {
+    if (!entry.workerId || !entry.serviceEndDate) return;
+    const query = new URLSearchParams({ userId: user.id, oldWorkerId: entry.workerId, endDate: entry.serviceEndDate });
+    navigate(`/handover/new?${query.toString()}`);
+  };
+
   const finalizeServiceClose = async () => {
     if (!serviceCloseTarget) return;
     if (!serviceCloseForm.endDate) {
@@ -1702,6 +1708,7 @@ const UserManagement = () => {
                   <Button size="sm" variant="outline" type="button" onClick={() => setPeriodEdit({ userId: user.id, entry, start: entry.serviceStartDate || "", end: entry.serviceEndDate || "" })}>기간 수정</Button>
                   <Button size="sm" variant="outline" type="button" disabled={periodSaving} onClick={() => void cancelMatchingRegistration(user, entry)}>매칭 등록 취소</Button>
                   {isCurrent && <Button size="sm" variant="outline" onClick={() => openServiceCloseDialog(user, entry)}>서비스 종료/교체</Button>}
+                  {!isCurrent && entry.serviceEndDate && <Button size="sm" variant="outline" onClick={() => openSuccessorHandover(user, entry)}>후임 인계인수 작성</Button>}
                 </div>
               </div>
               {periodEdit?.userId === user.id && periodEdit.entry.workerId === entry.workerId && periodEdit.entry.serviceStartDate === entry.serviceStartDate && (

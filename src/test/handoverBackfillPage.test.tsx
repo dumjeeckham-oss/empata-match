@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 const mocks = vi.hoisted(() => ({
   add: vi.fn().mockResolvedValue("new"), update: vi.fn().mockResolvedValue(undefined), sync: vi.fn().mockResolvedValue(undefined),
   users: [{ id: "u", name: "테스트 이용자", phone: "", address: "", voucherTier: 1, disabilityType: "", assignedHelperIds: ["current"], assigned_workers: ["current"], assignedHelperNames: ["현재 지원사"], matchingHistory: [], assignmentSchedules: {} }],
-  workers: [{ id: "old", name: "이전 지원사", phone: "010-0000-1111", contractStatus: "퇴사", retirementDate: "2026-01-01" }, { id: "next", name: "후임 지원사", phone: "010-0000-2222", contractStatus: "퇴사", retirementDate: "2026-02-01" }, { id: "current", name: "현재 지원사", phone: "", contractStatus: "근무중" }],
+  workers: [{ id: "old", name: "이전 지원사", phone: "010-0000-1111", contractStatus: "퇴사", retirementDate: "2026-01-01" }, { id: "next", name: "후임 지원사", phone: "010-0000-2222", contractStatus: "퇴사", retirementDate: "2026-02-01" }, { id: "current", name: "현재 지원사", phone: "", contractStatus: "근무중" }, { id: "waiting", name: "재직 대기 지원사", phone: "010-0000-3333", contractStatus: "대기", assignedUserIds: [], assigned_users: [] }],
   logs: [{ id: "m", userId: "u", workerId: "legacy", workerName: "이전 지원사", workerPhone: "01000001111", type: "해제", date: "2025-01-01", endDate: "2025-12-01" }],
   docs: [] as unknown[],
   empty: [],
@@ -38,6 +38,16 @@ describe("과거 인계인수서 보완", () => {
     const successor = screen.getByLabelText("인계인수서 후임 활동지원사");
     fireEvent.focus(successor); fireEvent.change(successor, { target: { value: "후임" } });
     expect(screen.getByText("검색 결과가 없습니다.")).toBeInTheDocument();
+  });
+
+  it("재직 중이고 매칭 대기 중인 활동지원사를 후임으로 선택할 수 있다", async () => {
+    render(<MemoryRouter initialEntries={["/handover/new?userId=u&oldWorkerId=old&endDate=2026-01-01"]}><Handovers /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByLabelText("인계자 활동지원사")).toHaveValue("이전 지원사"));
+    const successor = screen.getByLabelText("인계인수서 후임 활동지원사");
+    fireEvent.focus(successor);
+    fireEvent.change(successor, { target: { value: "재직 대기" } });
+    fireEvent.click(within(screen.getByRole("listbox", { name: "인계인수서 후임 활동지원사 검색 결과" })).getByRole("option", { name: /재직 대기 지원사/ }));
+    expect(successor).toHaveValue("재직 대기 지원사");
   });
 
   it("두 작성 화면을 접었다 펼 수 있고 수정 시 직접 인계 화면이 열린다", () => {
