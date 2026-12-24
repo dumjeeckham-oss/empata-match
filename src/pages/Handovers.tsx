@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
 import { isWorkerRetired } from "@/lib/statusLifecycle";
 import { type ServiceUser, type Worker, type HandoverDocument, type MatchingHistoryRecord, VOUCHER_HOURS } from "@/types";
-import { HANDOVERS_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION, MATCHING_HISTORY_COLLECTION } from "@/lib/collectionNames";
+import { HANDOVERS_COLLECTION, HANDOVER_STAFF_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION, MATCHING_HISTORY_COLLECTION } from "@/lib/collectionNames";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,8 @@ import { SpellCheckButton } from "@/components/SpellCheckButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Timestamp } from "@/lib/firebase";
+import { Timestamp, db } from "@/lib/firebase";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { syncUserToWorkers } from "@/lib/assignments";
 import { buildHandoverDocumentHistory, findExistingMatchForHandover } from "@/lib/handoverHistory";
 import { findHistoricalWorkers, resolveHistoricalWorker } from "@/lib/handoverBackfill";
@@ -21,6 +22,7 @@ import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { formatScheduleSummary } from "@/lib/workBoard";
 import { StaffMediatedHandover } from "@/components/StaffMediatedHandover";
+import { DEFAULT_HANDOVER_STAFF, mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 
 import { Printer, X, Edit2, Trash2 } from "lucide-react";
@@ -40,6 +42,7 @@ function labelWithLast4(name: string, phone: string): string {
 }
 
 export default function Handovers() {
+  const { data: staffRaw, loading: staffLoading, error: staffError } = useCollection<HandoverStaff>(HANDOVER_STAFF_COLLECTION);
   const { data: usersRaw, update: updateUser, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: workersRaw, update: updateWorker, loading: workersLoading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: docsRaw, add: addHandover, update: updateHandover, remove: removeHandover, loading, error: docsError } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
@@ -64,6 +67,8 @@ export default function Handovers() {
   const directHandoverSection = useRef<HTMLDetailsElement>(null);
   const [historyOnly, setHistoryOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [staffTextEdit, setStaffTextEdit] = useState<{ id: string; originalTasks: string; originalNotes: string; tasks: string; notes: string; originalStaffId: string; staffId: string } | null>(null);
+  const [staffTextSaving, setStaffTextSaving] = useState(false);
   const [userId, setUserId] = useState<string>("");
   const [nextWorkerId, setNextWorkerId] = useState<string>("");
   const [selectedPrevWorkerId, setSelectedPrevWorkerId] = useState<string>("");
@@ -424,6 +429,37 @@ export default function Handovers() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const saveStaffText = async () => {
+    if (!staffTextEdit || staffTextSaving || staffLoading || staffError || matchingLoading || matchingError) return;
+    const selected = mergeHandoverStaff(staffRaw || []).find((person) => person.id === staffTextEdit.staffId && person.active);
+    if (!selected) { toast({ title: "전담인력을 선택해주세요", variant: "destructive" }); return; }
+    const original = docs.find((item) => item.id === staffTextEdit.id);
+    if (!original?.handoverKind) return;
+    const changedStaff = selected.id !== staffTextEdit.originalStaffId || selected.name !== original.staffName || selected.role !== original.staffRole;
+    const logNotes = original.handoverKind === "staff_intake" ? `전담인력에게 인계: ${original.staffName}` : `전담인력 ${original.staffName}에게서 인계`;
+    const logs = changedStaff ? matchingLogs.filter((item) => item.userId === original.userId && item.workerId === (original.handoverKind === "staff_intake" ? original.prevWorkerId : original.nextWorkerId) && item.type === (original.handoverKind === "staff_intake" ? "해제" : "매칭") && (original.handoverKind === "staff_intake" ? item.endDate === original.handoverDate : item.date === original.takeoverDate) && item.notes === logNotes && item.id) : [];
+    if (changedStaff && logs.length !== 1) { toast({ title: "전담인력을 수정하지 못했습니다", description: "연결된 매칭 이력을 정확히 확인할 수 없습니다. 이력 목록을 확인해주세요.", variant: "destructive" }); return; }
+    setStaffTextSaving(true);
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, HANDOVERS_COLLECTION, staffTextEdit.id);
+        const staffRef = doc(db, HANDOVER_STAFF_COLLECTION, selected.id);
+        const [snapshot, staffSnapshot, logSnapshot] = await Promise.all([tx.get(ref), tx.get(staffRef), changedStaff ? tx.get(doc(db, MATCHING_HISTORY_COLLECTION, logs[0].id!)) : Promise.resolve(null)]);
+        const current = snapshot.data();
+        const currentStaff = staffSnapshot.exists() ? staffSnapshot.data() : DEFAULT_HANDOVER_STAFF.find((item) => item.id === selected.id);
+        if (!snapshot.exists() || !current?.handoverKind || current.staffId !== staffTextEdit.originalStaffId || (current.handoverTasks || "") !== staffTextEdit.originalTasks || (current.notes || "") !== staffTextEdit.originalNotes) throw new Error("기록이 변경되었습니다. 화면을 새로고침하고 다시 확인해주세요.");
+        if (!currentStaff || currentStaff.active === false || currentStaff.deleted === true || currentStaff.name !== selected.name || currentStaff.role !== selected.role) throw new Error("전담인력 명단이 변경되었습니다. 다시 선택해주세요.");
+        if (changedStaff && (!logSnapshot?.exists() || logSnapshot.data()?.notes !== logNotes || logSnapshot.data()?.userId !== original.userId || logSnapshot.data()?.workerId !== (original.handoverKind === "staff_intake" ? original.prevWorkerId : original.nextWorkerId) || (original.handoverKind === "staff_intake" ? logSnapshot.data()?.endDate !== original.handoverDate : logSnapshot.data()?.date !== original.takeoverDate))) throw new Error("연결된 매칭 이력이 변경되었습니다. 다시 확인해주세요.");
+        const label = `${selected.role} ${selected.name}`;
+        tx.update(ref, { handoverTasks: staffTextEdit.tasks.trim(), notes: staffTextEdit.notes.trim(), staffId: selected.id, staffName: selected.name, staffRole: selected.role, ...(current.handoverKind === "staff_intake" ? { takeoverPersonName: label } : { handoverPersonName: label }), updatedAt: serverTimestamp() });
+        if (changedStaff && logSnapshot) tx.update(logSnapshot.ref, { notes: original.handoverKind === "staff_intake" ? `전담인력에게 인계: ${selected.name}` : `전담인력 ${selected.name}에게서 인계`, updatedAt: serverTimestamp() });
+      });
+      setStaffTextEdit(null);
+      toast({ title: "전담인력 인계 내용을 수정했습니다", description: "연결된 매칭 이력에도 반영했습니다." });
+    } catch (error) { toast({ title: "인계 내용을 수정하지 못했습니다", description: safeMsg(error), variant: "destructive" }); }
+    finally { setStaffTextSaving(false); }
+  };
+
   const handleDelete = async (id: string) => {
     if (docs.find((doc) => doc.id === id)?.handoverKind) { toast({ title: "연결된 인계 기록은 직접 삭제할 수 없습니다", description: "서비스 이력과 연결된 문서입니다.", variant: "destructive" }); return; }
     if (!confirm("정말 삭제하시겠습니까?")) return;
@@ -727,8 +763,8 @@ export default function Handovers() {
         <summary className="cursor-pointer px-4 py-3 font-semibold text-amber-900">활동지원사 간 인계인수 작성 · 누르면 펼치기/접기</summary>
       <Card className="no-print border-amber-200">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-base">
-            {editingId ? "직접 인계·인수서 수정" : "활동지원사 간 직접 인계·인수서"}
+          <CardTitle className="text-base text-amber-900">
+            🟠 {editingId ? "직접 인계·인수서 수정" : "활동지원사 간 직접 인계·인수서"}
           </CardTitle>
           {editingId && (
             <Button variant="ghost" size="sm" onClick={resetForm}>
@@ -844,6 +880,7 @@ export default function Handovers() {
                       <Button variant="outline" size="sm" onClick={() => handlePrint(d)}>
                         <Printer className="w-4 h-4 mr-1" /> 인쇄
                       </Button>
+                      {d.handoverKind && <Button variant="outline" size="sm" onClick={() => setStaffTextEdit({ id: d.id, originalTasks: d.handoverTasks || "", originalNotes: d.notes || "", tasks: d.handoverTasks || "", notes: d.notes || "", originalStaffId: d.staffId || "", staffId: d.staffId || "" })}><Edit2 className="w-4 h-4 mr-1" /> 수정</Button>}
                       {!d.handoverKind && <Button variant="outline" size="sm" onClick={() => handleEdit(d)}>
                         <Edit2 className="w-4 h-4 mr-1" /> 수정
                       </Button>}
@@ -852,6 +889,16 @@ export default function Handovers() {
                       </Button>}
                     </div>
                   </div>
+                  {staffTextEdit?.id === d.id && <div className="space-y-2 rounded-md border bg-white p-3">
+                    <p className="text-xs text-muted-foreground">전담인력과 업무 내용을 수정합니다. 활동지원사와 서비스 날짜는 연결된 이력을 확인한 뒤 수정해야 합니다.</p>
+                    <Label>전담인력</Label>
+                    <SearchableNameSelect label="수정할 전담인력" value={staffTextEdit.staffId} onValueChange={(id) => setStaffTextEdit({ ...staffTextEdit, staffId: id })} options={mergeHandoverStaff(staffRaw || []).filter((person) => person.active).map((person) => ({ id: person.id, name: person.name, detail: person.role }))} />
+                    <Label htmlFor={`staff-tasks-${d.id}`}>인계 인수 업무사항</Label>
+                    <Textarea id={`staff-tasks-${d.id}`} value={staffTextEdit.tasks} onChange={(event) => setStaffTextEdit({ ...staffTextEdit, tasks: event.target.value })} />
+                    <Label htmlFor={`staff-notes-${d.id}`}>유의사항 및 중요 문제점</Label>
+                    <Textarea id={`staff-notes-${d.id}`} value={staffTextEdit.notes} onChange={(event) => setStaffTextEdit({ ...staffTextEdit, notes: event.target.value })} />
+                    <div className="flex gap-2"><Button type="button" disabled={staffTextSaving} onClick={() => void saveStaffText()}>저장</Button><Button type="button" variant="outline" disabled={staffTextSaving} onClick={() => setStaffTextEdit(null)}>취소</Button></div>
+                  </div>}
                 </div>
               ))}
             </div>
