@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-const initial = (): ReinfoFields => ({ name: "", birthDate: "", gender: "", address: "", guardianName: "", guardianRelation: "", serviceStartDate: "", workerName: "", workerPhone: "", voucherReference: "", copaymentAmount: "미등록", disabilityType: "", serviceTypes: "", staffName: "", method: "", psychiatricExam: "", medication: "" });
+const initial = (): ReinfoFields => ({ name: "", birthDate: "", gender: "", address: "", guardianName: "", guardianRelation: "", serviceStartDate: "", workerName: "", workerPhone: "", voucherReference: "", disabilityType: "", serviceTypes: "", staffName: "", method: "", psychiatricExam: "", medication: "" });
 
 export default function NewUserReinfo() {
   const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);

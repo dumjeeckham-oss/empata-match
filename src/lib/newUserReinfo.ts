@@ -18,8 +18,10 @@ export function getReinfoUserFields(user: ServiceUser, workers: Worker[]) {
     const value = String(item).replace(/지원/g, "");
     return ["신체", "사회", "가사"].includes(value) ? [value] : [];
   });
-  const copayment = read(raw.copaymentAmount, raw.coPaymentAmount, raw.selfPayAmount, raw.copayAmount, raw.txtCopay, raw["본인분담금"], raw["본인부담금"], raw["본인부담금액"])
-    || read(...Object.entries(raw).filter(([key]) => /본인.*(부담|분담)|부담.*금액/.test(key)).map(([, value]) => value));
+  const voucherTier = formatVoucherTier(user, "");
+  const voucherReference = voucherTier || baseHours > 0 || provinceHours > 0 || cityHours > 0
+    ? `${voucherTier}${voucherTier && baseHours > 0 ? " " : ""}${baseHours > 0 ? `${baseHours}시간` : ""}${provinceHours > 0 ? ` + 시도추가${user.provinceAdditionalName ? `(${user.provinceAdditionalName})` : ""} ${provinceHours}시간` : ""}${cityHours > 0 ? ` + 시군구추가${user.cityAdditionalName ? `(${user.cityAdditionalName})` : ""} ${cityHours}시간` : ""}${totalHours > baseHours ? ` = 총 ${totalHours}시간` : ""}`
+    : "";
   return {
     name: user.name || "",
     birthDate: read(user.birthDate, raw["생년월일"], raw["출생일"]),
@@ -30,9 +32,8 @@ export function getReinfoUserFields(user: ServiceUser, workers: Worker[]) {
     serviceStartDate: getFirstServiceStartDate(user) || read(raw["최초서비스제공일"]),
     workerName: (names.length ? names : user.assignedHelperNames || []).join(", "),
     workerPhone: (phones.length ? phones : user.assignedHelperPhones || []).join(", "),
-    voucherReference: `${formatVoucherTier(user)} ${baseHours}시간 + 시도추가${user.provinceAdditionalName ? `(${user.provinceAdditionalName})` : ""} ${provinceHours}시간 + 시군구추가${user.cityAdditionalName ? `(${user.cityAdditionalName})` : ""} ${cityHours}시간 = 총 ${totalHours}시간`,
-    copaymentAmount: copayment ? (/^\d[\d,]*$/.test(copayment) ? `${copayment}원` : copayment) : "미등록",
+    voucherReference,
     disabilityType: [user.disabilityType, user.secondaryDisabilityType].filter(Boolean).join(" / "),
-    serviceTypes: serviceTypes.length ? Array.from(new Set(serviceTypes)).join(" · ") : "미등록",
+    serviceTypes: serviceTypes.length ? Array.from(new Set(serviceTypes)).join(" · ") : "",
   };
 }

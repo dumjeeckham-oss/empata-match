@@ -4,7 +4,7 @@ import "./NewUserReinfoSheet.css";
 export type ReinfoFields = {
   name: string; birthDate: string; gender: string; address: string; guardianName: string;
   guardianRelation: string; serviceStartDate: string; workerName: string; workerPhone: string;
-  voucherReference: string; copaymentAmount: string; disabilityType: string; serviceTypes: string;
+  voucherReference: string; disabilityType: string; serviceTypes: string;
   staffName: string; method: string; psychiatricExam: string; medication: string;
 };
 const box = (selected: boolean) => selected ? "☑" : "□";
@@ -49,9 +49,12 @@ export function NewUserReinfoSheet({ fields }: { fields: ReinfoFields }) {
       <p className="reinfo-sign">이용자(또는 보호자): <span> (인)</span></p>
       <p className="reinfo-sign">안내자(전담관리인력): <span>{fields.staffName}　(인)</span></p>
       <aside className="reinfo-reference" aria-label="이용자 서비스 참고사항">
-        <strong>참고사항</strong>　바우처 {fields.voucherReference}　|　본인분담금 {fields.copaymentAmount}<br />
-        장애유형 {fields.disabilityType || "미등록"}　|　서비스 {fields.serviceTypes}<br />
-        담당 활동지원사 {fields.workerName || "미등록"}　{fields.workerPhone && `(${fields.workerPhone})`}
+        <strong>참고사항</strong>
+        <div>바우처구간{fields.voucherReference && `　${fields.voucherReference}`}</div>
+        <div>본인분담금</div>
+        <div>장애유형{fields.disabilityType && `　${fields.disabilityType}`}</div>
+        <div>서비스 종류{fields.serviceTypes && `　${fields.serviceTypes}`}</div>
+        <div>활동지원사{(fields.workerName || fields.workerPhone) && `　${[fields.workerName, fields.workerPhone].filter(Boolean).join(" · ")}`}</div>
       </aside>
     </div>
     <img className="reinfo-logo" src={dongbaekLogo} alt="부천의료복지사회적협동조합 동백 장애인활동지원센터" />
