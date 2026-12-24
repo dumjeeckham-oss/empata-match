@@ -3,7 +3,11 @@ import { getAvatarItem, getDefaultAvatarTransform, type AvatarConfig, type Avata
 import characterImage from "@/assets/dongbaek-character-transparent.png";
 import "./avatar.css";
 
-const layerCategories = ["background", "outfit", "expression", "glasses", "hat", "accessory", "hand", "companion", "effect"] as const;
+// The official character image already contains the face and expression.
+// Do not place temporary emoji expressions over it: they shift the face and
+// make the official character look misaligned. Expression choices remain
+// configurable until dedicated face assets are available, but are not drawn.
+const layerCategories = ["background", "outfit", "glasses", "hat", "accessory", "hand", "companion", "effect"] as const;
 
 export function AvatarDisplay({ config, size = "large", editable = false, selectedItemId, onSelectItem, onTransformChange }: { config: AvatarConfig; size?: "small" | "large"; editable?: boolean; selectedItemId?: string; onSelectItem?: (id: string) => void; onTransformChange?: (id: string, transform: AvatarTransform) => void }) {
   const stageRef = useRef<HTMLDivElement>(null);
