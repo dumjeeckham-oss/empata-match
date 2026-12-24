@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, type Location } from "react-router-dom";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { useAuth } from "@/hooks/useAuth";
+import { useCollection } from "@/hooks/useFirestore";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import AppThemePicker from "@/components/AppThemePicker";
 import { readAppTheme, type AppThemeId } from "@/lib/appThemes";
+import { HANDOVERS_COLLECTION, MATCHING_HISTORY_COLLECTION, TERMINATIONS_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
+import type { HandoverDocument, MatchingHistoryRecord, ServiceUser, TerminationDocument } from "@/types";
 import { getAdjacentPath, getSwipeDirection, shouldIgnoreSwipeTarget, type SwipePoint } from "@/lib/swipeNavigation";
 
 type NavItem = { path: string; label: string; icon: string; href?: string };
@@ -71,6 +75,7 @@ const preloadPath = (path: string) => {
 
 type WorkspaceTab = { id: number; location: Location };
 type LayoutProps = { renderWorkspace: (location: Location) => React.ReactNode };
+type IncompleteDocument = { id: string; type: string; detail: string; to: string };
 
 const routeLabel = (pathname: string) => {
   const exact = flattenNavGroups(navGroups).find((item) => item.path === pathname);
@@ -88,6 +93,57 @@ const routeLabel = (pathname: string) => {
 
 const Layout = ({ renderWorkspace }: LayoutProps) => {
   const { logout, role, user } = useAuth();
+  const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
+  const { data: matchingRaw, loading: matchingLoading, error: matchingError } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
+  const { data: handoversRaw, loading: handoversLoading, error: handoversError } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
+  const { data: terminationsRaw, loading: terminationsLoading, error: terminationsError } = useCollection<TerminationDocument>(TERMINATIONS_COLLECTION);
+  const users = usersRaw || [];
+  const matchingRecords = matchingRaw || [];
+  const handovers = handoversRaw || [];
+  const terminations = terminationsRaw || [];
+  const incompleteLoading = usersLoading || matchingLoading || handoversLoading || terminationsLoading;
+  const incompleteError = usersError || matchingError || handoversError || terminationsError;
+  const incompleteDocuments = useMemo<IncompleteDocument[]>(() => {
+    const items: IncompleteDocument[] = [];
+    for (const record of matchingRecords) {
+      const needsHandover = record.type === "해제" || record.reason === "인계" || record.reason === "교체" || Boolean(record.endDate);
+      if (!needsHandover || !record.userId) continue;
+      const found = handovers.some((item) => item.userId === record.userId && (
+        (!!record.id && item.sourceMatchingHistoryId === record.id) ||
+        (!!record.workerId && (item.prevWorkerId === record.workerId || item.nextWorkerId === record.workerId) &&
+          (!record.endDate || item.handoverDate === record.endDate || item.takeoverDate === record.endDate || item.handoverDate === record.date || item.takeoverDate === record.date))
+      ));
+      if (found) continue;
+      const person = users.find((item) => item.id === record.userId);
+      const date = record.endDate || record.date || "날짜 미등록";
+      items.push({
+        id: `handover-${record.id || `${record.userId}-${record.workerId}-${date}`}`,
+        type: "인계인수서",
+        detail: `${person?.name || record.userName || "이용자 미상"} · ${date}`,
+        to: `/handovers?${new URLSearchParams({ userId: record.userId, oldWorkerId: record.workerId || "", matchId: record.id || "", historyOnly: "1", endDate: date }).toString()}`,
+      });
+    }
+    for (const item of handovers.filter((doc) => doc.handoverKind === "staff_intake" && doc.staffStage === "pending")) {
+      items.push({
+        id: `staff-pending-${item.id || `${item.userId}-${item.handoverDate}`}`,
+        type: "후임 인계 대기",
+        detail: `${item.userName || users.find((person) => person.id === item.userId)?.name || "이용자 미상"} · 전담인력 인수 후 후임 연결 필요`,
+        to: `/handovers?${new URLSearchParams({ userId: item.userId || "" }).toString()}`,
+      });
+    }
+    for (const person of users.filter((item) => item.contractStatus === "계약해지")) {
+      const date = String(person.resignationDate || "").slice(0, 10);
+      const hasDocument = terminations.some((item) => item.userId === person.id && (!date || String(item.date || "").slice(0, 10) === date));
+      if (hasDocument) continue;
+      items.push({
+        id: `termination-${person.id}-${date || "undated"}`,
+        type: "종결확인서",
+        detail: `${person.name || "이용자 미상"}${date ? ` · ${date}` : " · 종결일 확인 필요"}`,
+        to: `/terminations?${new URLSearchParams({ userId: person.id || "", ...(date ? { endDate: date } : {}) }).toString()}`,
+      });
+    }
+    return items;
+  }, [handovers, matchingRecords, terminations, users]);
   const [appTheme, setAppTheme] = useState<AppThemeId>(() => readAppTheme(user?.uid));
   const canAccessKpiMenu = role === "admin" || role === "social_worker";
   const visibleNavGroups = navGroups.map((group) => ({ ...group, items: [...group.items] }));
@@ -242,8 +298,9 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   };
 
   return (
-    <div className={cn("app-layout min-h-[100dvh] min-w-0 flex flex-col bg-background", `app-theme-${appTheme}`)}>
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+    <div className={cn("app-layout h-[100dvh] min-w-0 flex flex-col overflow-hidden bg-background", `app-theme-${appTheme}`)}>
+      <div className="z-40 shrink-0 bg-background">
+      <header className="border-b border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -256,6 +313,20 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
             </nav>
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 rounded-full px-2.5 text-xs sm:px-3 sm:text-sm" aria-label={`미완료 서류 ${incompleteLoading ? "확인 중" : incompleteError ? "확인 불가" : `${incompleteDocuments.length}건`}`}>
+                  <span><span className="sm:hidden">미비 서류</span><span className="hidden sm:inline">미완료 서류</span></span>
+                  <span className={cn("min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold", incompleteDocuments.length ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground")}>{incompleteLoading ? "…" : incompleteError ? "!" : incompleteDocuments.length}</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(23rem,calc(100vw-1.5rem))] p-0">
+                <div className="border-b px-4 py-3"><p className="font-semibold">작성 확인이 필요한 서류</p><p className="mt-1 text-xs text-muted-foreground">건을 누르면 해당 작성 화면으로 이동합니다.</p></div>
+                {incompleteLoading ? <p className="p-4 text-sm text-muted-foreground">서류 상태를 확인하고 있습니다.</p> : incompleteError ? <p className="p-4 text-sm text-destructive">서류 상태를 불러오지 못했습니다.</p> : incompleteDocuments.length === 0 ? <p className="p-4 text-sm text-muted-foreground">현재 확인할 미완료 서류가 없습니다.</p> : <div className="max-h-[min(60vh,24rem)] overflow-y-auto p-2">
+                  {incompleteDocuments.map((item) => <button key={item.id} type="button" className="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left hover:bg-muted" onClick={() => navigate(item.to)}><span className="mt-0.5 shrink-0 rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{item.type}</span><span className="text-sm leading-5">{item.detail}</span></button>)}
+                </div>}
+              </PopoverContent>
+            </Popover>
             <AppThemePicker accountId={user?.uid} theme={appTheme} onThemeChange={setAppTheme} />
             <InstallAppButton />
             <Button
@@ -291,8 +362,9 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
         </div>
         {tabLimitMessage && <p role="status" className="mx-auto max-w-7xl pb-2 text-xs text-destructive">{tabLimitMessage}</p>}
       </div>
+      </div>
 
-      <main className="app-main min-w-0 flex-1" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { touchStart.current = null; }}>
+      <main className="app-main min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { touchStart.current = null; }}>
         {tabs.map((tab) => <div key={tab.id} hidden={tab.id !== activeTabId} aria-hidden={tab.id !== activeTabId} className={cn("min-w-0 px-3 py-4 sm:p-4 md:p-6 max-w-7xl mx-auto", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && "animate-fade-in transition-all duration-150", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && swipeDirection === "left" && "-translate-x-4 opacity-60", !["/users", "/workers", "/matching"].includes(tab.location.pathname) && tab.id === activeTabId && swipeDirection === "right" && "translate-x-4 opacity-60")}>{renderWorkspace(tab.location)}</div>)}
       </main>
     </div>
