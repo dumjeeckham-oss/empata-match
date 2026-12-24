@@ -31,10 +31,12 @@
 .reinfo-copy .reinfo-indent { padding-left: 3mm; }
 .reinfo-screening { width: 87% !important; margin: 1mm auto 2mm; font-size: 9.5pt; }
 .reinfo-confirm { flex: none; text-align: center; font-weight: 800; font-size: 11.5pt; line-height: 1.7; margin: 3mm 0 4mm; }
-.reinfo-signatures { flex: none; padding: 0 0 0 5mm; font-size: 10pt; line-height: 1.9; }
+.reinfo-signatures { position: relative; flex: none; padding: 0 0 0 5mm; font-size: 10pt; line-height: 1.9; }
 .reinfo-date { text-align: center; }
 .reinfo-sign { text-align: right; }
 .reinfo-sign span { display: inline-block; min-width: 41mm; border-bottom: .25mm solid hsl(var(--ink)); text-align: right; }
+.reinfo-reference { position: absolute; left: 0; bottom: 0; width: 94mm; font-size: 6.3pt; line-height: 1.18; text-align: left; overflow-wrap: anywhere; }
+.reinfo-reference strong { font-size: 6.5pt; }
 .reinfo-logo { flex: none; width: 70mm; height: 15mm; object-fit: contain; align-self: center; margin-top: 4mm; }
 .reinfo-preview { overflow-x: auto; }
 .reinfo-preview .reinfo-sheet { margin: 0 auto; }

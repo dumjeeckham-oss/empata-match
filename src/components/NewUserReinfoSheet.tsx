@@ -3,14 +3,11 @@ import "./NewUserReinfoSheet.css";
 
 export type ReinfoFields = {
   name: string; birthDate: string; gender: string; address: string; guardianName: string;
-  guardianRelation: string; serviceStartDate: string; workerName: string; date: string;
-  time: string; staffName: string; method: string; psychiatricExam: string; medication: string;
+  guardianRelation: string; serviceStartDate: string; workerName: string; workerPhone: string;
+  voucherReference: string; copaymentAmount: string; disabilityType: string; serviceTypes: string;
+  staffName: string; method: string; psychiatricExam: string; medication: string;
 };
 const box = (selected: boolean) => selected ? "☑" : "□";
-const dateText = (date: string) => {
-  const [year, month, day] = date.split("-");
-  return year && month && day ? `${year}　.　${month}　.　${day}　.` : "20　　.　　　.　　　.";
-};
 
 export function NewUserReinfoSheet({ fields }: { fields: ReinfoFields }) {
   return <article className="reinfo-sheet" aria-label="신규이용자 재안내 확인서">
@@ -21,7 +18,7 @@ export function NewUserReinfoSheet({ fields }: { fields: ReinfoFields }) {
         <tr><th>이용자 성명</th><td>{fields.name}</td><th>생년월일/성별</th><td>{fields.birthDate}</td><td>{fields.gender}</td></tr>
         <tr className="reinfo-address"><th>거주지 주소</th><td colSpan={4}>{fields.address}</td></tr>
         <tr><th>보호자 성명/관계</th><td>{[fields.guardianName, fields.guardianRelation].filter(Boolean).join(" / ")}</td><th>활동지원사 성명</th><td colSpan={2}>{fields.workerName}</td></tr>
-        <tr className="reinfo-service"><th>최초서비스제공일</th><td>{fields.serviceStartDate}</td><th>재안내 시행일시</th><td colSpan={2}>{dateText(fields.date)}<br />시간: {fields.time}</td></tr>
+        <tr className="reinfo-service"><th>최초서비스제공일</th><td>{fields.serviceStartDate}</td><th>재안내 시행일시</th><td colSpan={2}><span>20　　.　　.　　.</span><br /><span>시간: 　　　　</span></td></tr>
         <tr><th>재안내 방법</th><td colSpan={4} className="reinfo-method">{box(fields.method === "방문")} 방문(자택/회사/복지관/기타)　{box(fields.method === "내방")} 내방(서비스기관 사무실) {box(fields.method === "수집")} 수집</td></tr>
       </tbody>
     </table>
@@ -47,7 +44,16 @@ export function NewUserReinfoSheet({ fields }: { fields: ReinfoFields }) {
       <table className="reinfo-screening"><tbody><tr><th>정신질환 진단</th><td>{box(fields.psychiatricExam === "유")} 유　{box(fields.psychiatricExam === "무")} 무</td><th>정신과 약물 복용</th><td>{box(fields.medication === "유")} 유　{box(fields.medication === "무")} 무</td></tr></tbody></table>
     </section>
     <p className="reinfo-confirm">위와 같이 장애인 활동지원 서비스 신규 이용자에 대한 주요사항을<br />동백장애인활동지원센터로 부터 재안내 받았음을 확인합니다.</p>
-    <div className="reinfo-signatures"><p className="reinfo-date">{dateText(fields.date)}</p><p className="reinfo-sign">이용자(또는 보호자): <span> (인)</span></p><p className="reinfo-sign">안내자(전담관리인력): <span>{fields.staffName}　(인)</span></p></div>
+    <div className="reinfo-signatures">
+      <p className="reinfo-date">20　　년　　월　　일</p>
+      <p className="reinfo-sign">이용자(또는 보호자): <span> (인)</span></p>
+      <p className="reinfo-sign">안내자(전담관리인력): <span>{fields.staffName}　(인)</span></p>
+      <aside className="reinfo-reference" aria-label="이용자 서비스 참고사항">
+        <strong>참고사항</strong>　바우처 {fields.voucherReference}　|　본인분담금 {fields.copaymentAmount}<br />
+        장애유형 {fields.disabilityType || "미등록"}　|　서비스 {fields.serviceTypes}<br />
+        담당 활동지원사 {fields.workerName || "미등록"}　{fields.workerPhone && `(${fields.workerPhone})`}
+      </aside>
+    </div>
     <img className="reinfo-logo" src={dongbaekLogo} alt="부천의료복지사회적협동조합 동백 장애인활동지원센터" />
   </article>;
 }

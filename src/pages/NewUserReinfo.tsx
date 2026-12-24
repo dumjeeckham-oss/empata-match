@@ -12,11 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-function localToday() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-const initial = (): ReinfoFields => ({ name: "", birthDate: "", gender: "", address: "", guardianName: "", guardianRelation: "", serviceStartDate: "", workerName: "", date: localToday(), time: "", staffName: "", method: "", psychiatricExam: "", medication: "" });
+const initial = (): ReinfoFields => ({ name: "", birthDate: "", gender: "", address: "", guardianName: "", guardianRelation: "", serviceStartDate: "", workerName: "", workerPhone: "", voucherReference: "", copaymentAmount: "미등록", disabilityType: "", serviceTypes: "", staffName: "", method: "", psychiatricExam: "", medication: "" });
 
 export default function NewUserReinfo() {
   const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
@@ -46,8 +42,6 @@ export default function NewUserReinfo() {
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="page-header mb-0">신규이용자 재안내 확인서</h1><Button disabled={!selected || printing} onClick={() => void print()}><Printer className="mr-2 h-4 w-4" />A4 인쇄</Button></div>
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div className="space-y-2"><Label>이용자 선택</Label><SearchableNameSelect label="이용자 선택" value={userId} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone, keywords: user.address }))} onValueChange={(id) => { setUserId(id); setOverrides({}); setDraft(initial()); }} /></div>
-      <div className="space-y-2"><Label htmlFor="reinfo-date">재안내 시행일</Label><Input id="reinfo-date" type="date" value={fields.date} onChange={(e) => update("date", e.target.value)} /></div>
-      <div className="space-y-2"><Label htmlFor="reinfo-time">재안내 시간</Label><Input id="reinfo-time" type="time" value={fields.time} onChange={(e) => update("time", e.target.value)} /></div>
     </div>
     {selected && <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
