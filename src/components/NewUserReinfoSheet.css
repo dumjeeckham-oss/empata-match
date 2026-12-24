@@ -2,7 +2,7 @@
   --paper: 0 0% 100%;
   --ink: 0 0% 0%;
   width: 200mm;
-  height: 287mm;
+  height: 286mm;
   box-sizing: border-box;
   padding: 11mm 1mm 2mm;
   background: hsl(var(--paper));
@@ -41,7 +41,7 @@
 .reinfo-print-root { display: none; }
 @media print {
   @page { size: A4 portrait; margin: 5mm; }
-  html:has(.reinfo-print-root), body:has(.reinfo-print-root) { width: 200mm !important; height: 287mm !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+  html:has(.reinfo-print-root), body:has(.reinfo-print-root) { width: 200mm !important; height: 286mm !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
   body:has(> .reinfo-print-root) > :not(.reinfo-print-root) { display: none !important; }
   .reinfo-print-root { display: block !important; margin: 0; padding: 0; }
   .reinfo-sheet { margin: 0 !important; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
