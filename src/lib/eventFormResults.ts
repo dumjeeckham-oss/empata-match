@@ -3,7 +3,7 @@ import { normalizeDuplicateValue, sanitizeSpreadsheetCell, sortEventFormFields }
 
 export type EventFormPresentation = Pick<
   EventFormSlot,
-  "title" | "description" | "eventDateTime" | "location" | "poster" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount"
+  "title" | "description" | "eventDateTime" | "location" | "poster" | "banner" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount"
 >;
 
 export function resolveEventFormPresentation(
@@ -18,6 +18,7 @@ export function resolveEventFormPresentation(
     eventDateTime: form.eventDateTime,
     location: form.location,
     poster: form.poster,
+    banner: form.banner,
     completionMessage: form.completionMessage,
     applicationStartAt: form.applicationStartAt,
     applicationEndAt: form.applicationEndAt,

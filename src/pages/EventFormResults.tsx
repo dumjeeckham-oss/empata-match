@@ -62,7 +62,7 @@ export default function EventFormResults() {
   const presentation = currentRound?.versionId
     ? (version?.id === currentRound.versionId ? resolveEventFormPresentation(form, version) : null)
     : resolveEventFormPresentation(form, null);
-  const visibleFields = fields.filter((field) => field.visible && !["notice", "divider"].includes(field.type));
+  const visibleFields = fields.filter((field) => field.visible && !["notice", "divider", "image"].includes(field.type));
   const duplicateFieldId = version?.formSnapshot?.duplicateFieldId ?? form?.duplicateFieldId;
   const displaySubmissions = useMemo(() => markDuplicateEventFormSubmissions(fields, submissions, duplicateFieldId), [duplicateFieldId, fields, submissions]);
   const filtered = useMemo(() => displaySubmissions.filter((submission) => {

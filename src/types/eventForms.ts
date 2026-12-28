@@ -15,6 +15,7 @@ export type EventFormFieldType =
   | "address"
   | "consent"
   | "notice"
+  | "image"
   | "divider";
 
 export interface EventFormImageRef {
@@ -95,6 +96,7 @@ export interface EventFormSlot {
   eventDateTime?: string;
   location?: string;
   poster?: EventFormImageRef | null;
+  banner?: EventFormImageRef | null;
   applicationStartAt?: string;
   applicationEndAt?: string;
   completionMessage: string;
@@ -118,7 +120,7 @@ export interface EventFormVersion {
   roundId: string;
   version: number;
   fields: EventFormField[];
-  formSnapshot?: Pick<EventFormSlot, "title" | "description" | "eventDateTime" | "location" | "poster" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount">
+  formSnapshot?: Pick<EventFormSlot, "title" | "description" | "eventDateTime" | "location" | "poster" | "banner" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount">
     & Partial<Pick<EventFormSlot, "duplicatePolicy" | "duplicateFieldId">>;
   publishedAt?: unknown;
   publishedBy?: string;
@@ -200,6 +202,7 @@ export interface PublicEventFormPayload {
   eventDateTime?: string;
   location?: string;
   poster?: EventFormImageRef | null;
+  banner?: EventFormImageRef | null;
   completionMessage: string;
   status: EventFormStatus;
   fields: EventFormField[];

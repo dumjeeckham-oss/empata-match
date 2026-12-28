@@ -61,16 +61,16 @@ function publicFields(fields: EventFormField[]): EventFormField[] {
   return serializable(fields.map((field) => ({ ...field, image: publicImageRef(field.image), options: field.options?.map((option) => ({ ...option, image: publicImageRef(option.image) })) })));
 }
 
-function formSnapshot(form: EventFormSlot, poster?: EventFormImageRef | null) {
-  return serializable({ title: form.title, description: form.description, eventDateTime: form.eventDateTime, location: form.location, poster: publicImageRef(poster), completionMessage: form.completionMessage, applicationStartAt: form.applicationStartAt, applicationEndAt: form.applicationEndAt, expectedTargetCount: form.expectedTargetCount, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId });
+function formSnapshot(form: EventFormSlot, poster?: EventFormImageRef | null, banner?: EventFormImageRef | null) {
+  return serializable({ title: form.title, description: form.description, eventDateTime: form.eventDateTime, location: form.location, poster: publicImageRef(poster), banner: publicImageRef(banner), completionMessage: form.completionMessage, applicationStartAt: form.applicationStartAt, applicationEndAt: form.applicationEndAt, expectedTargetCount: form.expectedTargetCount, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId });
 }
 
 function publicDocument(formId: string, form: EventFormSlot, roundId: string, versionId: string, fields: EventFormField[]) {
-  const images = collectEventFormImages(fields, form.poster);
+  const images = collectEventFormImages(fields, form.poster, form.banner);
   return {
     formId, title: form.title, description: form.description, eventDateTime: form.eventDateTime || "", location: form.location || "",
-    poster: publicImageRef(form.poster) || null, activeRoundId: roundId, activeVersionId: versionId, fields: publicFields(fields),
-    fieldIds: fields.filter((field) => field.visible && !["notice", "divider"].includes(field.type)).map((field) => field.id),
+    poster: publicImageRef(form.poster) || null, banner: publicImageRef(form.banner) || null, activeRoundId: roundId, activeVersionId: versionId, fields: publicFields(fields),
+    fieldIds: fields.filter((field) => field.visible && !["notice", "divider", "image"].includes(field.type)).map((field) => field.id),
     requiredQuestionIds: requiredQuestionIds(fields),
     publicAssetIds: images.map((image) => image.assetId), publicImageBytes: images.reduce((sum, image) => sum + Number(image.encodedBytes || 0), 0), applicationStartAt: toPublicTime(form.applicationStartAt), applicationEndAt: toPublicTime(form.applicationEndAt),
     status: form.status, completionMessage: form.completionMessage, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId || "",
@@ -78,9 +78,9 @@ function publicDocument(formId: string, form: EventFormSlot, roundId: string, ve
   };
 }
 
-function validatePublishLimits(fields: EventFormField[], poster?: EventFormImageRef | null) {
-  const issues = [...validateEventFormForPublishing(fields), ...validateEventFormImageLimits(fields, poster)];
-  const images = collectEventFormImages(fields, poster);
+function validatePublishLimits(fields: EventFormField[], poster?: EventFormImageRef | null, banner?: EventFormImageRef | null) {
+  const issues = [...validateEventFormForPublishing(fields), ...validateEventFormImageLimits(fields, poster, banner)];
+  const images = collectEventFormImages(fields, poster, banner);
   if (issues.length) throw new Error(issues.join("\n"));
   return images;
 }
@@ -123,7 +123,7 @@ export const eventFormApi = {
   async saveDraft(payload: Partial<EventFormSlot> & { formId: string; fields: EventFormField[] }) {
     const staff = await requireStaff();
     if (!(await getDoc(doc(db, "eventForms", payload.formId))).exists()) throw new Error("폼을 찾을 수 없습니다.");
-    const update = { ...serializable({ title: String(payload.title || "").slice(0, 200), description: String(payload.description || "").slice(0, 10_000), eventDateTime: payload.eventDateTime || "", location: String(payload.location || "").slice(0, 500), poster: payload.poster || null, applicationStartAt: payload.applicationStartAt || "", applicationEndAt: payload.applicationEndAt || "", completionMessage: String(payload.completionMessage || "").slice(0, 2_000), duplicatePolicy: payload.duplicatePolicy || "none", duplicateFieldId: payload.duplicateFieldId || "", expectedTargetCount: Number(payload.expectedTargetCount || 0), draftFields: payload.fields }), updatedBy: staff.uid, updatedAt: serverTimestamp() };
+    const update = { ...serializable({ title: String(payload.title || "").slice(0, 200), description: String(payload.description || "").slice(0, 10_000), eventDateTime: payload.eventDateTime || "", location: String(payload.location || "").slice(0, 500), poster: payload.poster || null, banner: payload.banner || null, applicationStartAt: payload.applicationStartAt || "", applicationEndAt: payload.applicationEndAt || "", completionMessage: String(payload.completionMessage || "").slice(0, 2_000), duplicatePolicy: payload.duplicatePolicy || "none", duplicateFieldId: payload.duplicateFieldId || "", expectedTargetCount: Number(payload.expectedTargetCount || 0), draftFields: payload.fields }), updatedBy: staff.uid, updatedAt: serverTimestamp() };
     const batch = writeBatch(db);
     batch.update(doc(db, "eventForms", payload.formId), update);
     batch.update(doc(db, "eventForms", payload.formId), { contentRevision: increment(1) });
@@ -136,7 +136,7 @@ export const eventFormApi = {
     const formRef = doc(db, "eventForms", formId), first = await getDoc(formRef);
     if (!first.exists()) throw new Error("폼을 찾을 수 없습니다.");
     const form = { id: formId, ...first.data() } as EventFormSlot & { draftFields?: EventFormField[]; versionCounter?: number };
-    const fields = serializable(form.draftFields || []), images = validatePublishLimits(fields, form.poster);
+    const fields = serializable(form.draftFields || []), images = validatePublishLimits(fields, form.poster, form.banner);
     await ensureImageDocuments(formId, images);
     const versionId = createEventFormId("version"), roundId = form.activeRoundId;
     if (!roundId || !form.tokenHash) throw new Error("활성 회차 또는 공유 token 정보가 없습니다.");
@@ -144,7 +144,7 @@ export const eventFormApi = {
       const fresh = await transaction.get(formRef);
       if (!fresh.exists() || fresh.data().activeRoundId !== roundId) throw new Error("회차가 변경되었습니다. 화면을 새로고침해주세요.");
       const version = Number(fresh.data().versionCounter || 0) + 1;
-      transaction.set(doc(db, "eventFormVersions", versionId), { id: versionId, formId, roundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster), publishedAt: serverTimestamp(), publishedBy: staff.uid });
+      transaction.set(doc(db, "eventFormVersions", versionId), { id: versionId, formId, roundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster, form.banner), publishedAt: serverTimestamp(), publishedBy: staff.uid });
       transaction.update(formRef, { status: "open", activeVersionId: versionId, versionCounter: version, publishedBy: staff.uid, publishedAt: serverTimestamp(), updatedBy: staff.uid, updatedAt: serverTimestamp() });
       transaction.update(formRef, { contentRevision: increment(1) });
       transaction.update(doc(db, "eventFormRounds", roundId), { status: "open", versionId, openedAt: serverTimestamp() });
@@ -180,7 +180,7 @@ export const eventFormApi = {
       const fields = serializable(form.draftFields || []), version = Number(form.versionCounter || 0) + 1, sequence = Number(snapshot.data().roundCounter || 1) + 1;
       if (form.activeRoundId) transaction.update(doc(db, "eventFormRounds", form.activeRoundId), { status: "archived", closedAt: serverTimestamp() });
       transaction.set(doc(db, "eventFormRounds", newRoundId), { id: newRoundId, formId, name: name.trim().slice(0, 80) || `${sequence}회차`, sequence, status: "draft", versionId: newVersionId, responseCount: 0, createdAt: serverTimestamp(), roundStartedBy: staff.uid, roundStartedAt: serverTimestamp() });
-      transaction.set(doc(db, "eventFormVersions", newVersionId), { id: newVersionId, formId, roundId: newRoundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster), publishedAt: serverTimestamp(), publishedBy: staff.uid });
+      transaction.set(doc(db, "eventFormVersions", newVersionId), { id: newVersionId, formId, roundId: newRoundId, version, fields: publicFields(fields), formSnapshot: formSnapshot(form, form.poster, form.banner), publishedAt: serverTimestamp(), publishedBy: staff.uid });
       transaction.update(formRef, { status: "draft", activeRoundId: newRoundId, activeVersionId: newVersionId, versionCounter: version, roundCounter: sequence, updatedBy: staff.uid, updatedAt: serverTimestamp() });
       transaction.update(formRef, { contentRevision: increment(1) });
       transaction.set(doc(db, "eventFormPublic", form.tokenHash), publicDocument(formId, { ...form, status: "draft" }, newRoundId, newVersionId, fields));
@@ -195,7 +195,7 @@ export const eventFormApi = {
     const tokenHash = await hashPublicEventFormToken(token), snapshot = await getDoc(doc(publicEventFormDb, "eventFormPublic", tokenHash));
     if (!snapshot.exists()) throw new Error("신청서를 찾을 수 없습니다.");
     const data = snapshot.data();
-    return { formId: data.formId, roundId: data.activeRoundId, versionId: data.activeVersionId, title: data.title, description: data.description, eventDateTime: data.eventDateTime, location: data.location, poster: data.poster || null, completionMessage: data.completionMessage, status: data.status, fields: data.fields || [], duplicatePolicy: data.duplicatePolicy || "none", duplicateFieldId: data.duplicateFieldId || undefined, publicAssetIds: data.publicAssetIds || [] };
+    return { formId: data.formId, roundId: data.activeRoundId, versionId: data.activeVersionId, title: data.title, description: data.description, eventDateTime: data.eventDateTime, location: data.location, poster: data.poster || null, banner: data.banner || null, completionMessage: data.completionMessage, status: data.status, fields: data.fields || [], duplicatePolicy: data.duplicatePolicy || "none", duplicateFieldId: data.duplicateFieldId || undefined, publicAssetIds: data.publicAssetIds || [] };
   },
 
   async submit(token: string, roundId: string, versionId: string, answers: EventFormAnswers): Promise<{ submissionId: string; duplicateWarning: boolean }> {
@@ -229,7 +229,7 @@ export const eventFormApi = {
     const staff = await requireStaff();
     const [images, versions] = await Promise.all([getDocs(query(collection(db, "eventFormImageBlobs"), where("formId", "==", formId))), getDocs(query(collection(db, "eventFormVersions"), where("formId", "==", formId)))]);
     const referenced = new Set<string>();
-    versions.docs.forEach((item) => { const version = item.data() as EventFormVersion; collectEventFormImages(version.fields || [], version.formSnapshot?.poster).forEach((image) => referenced.add(image.assetId)); });
+    versions.docs.forEach((item) => { const version = item.data() as EventFormVersion; collectEventFormImages(version.fields || [], version.formSnapshot?.poster, version.formSnapshot?.banner).forEach((image) => referenced.add(image.assetId)); });
     const deletable = images.docs.filter((item) => { const image = item.data() as EventFormImageBlob; return ["temp", "unused"].includes(image.state) && !referenced.has(image.assetId); });
     await Promise.all(deletable.map((item) => deleteDoc(item.ref)));
     await setDoc(doc(db, "eventFormAuditLogs", createEventFormId("audit")), auditRecord(formId, staff.uid, ACTION.cleanup, { deletedCount: deletable.length }));
