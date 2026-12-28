@@ -228,6 +228,10 @@ export default function Handovers() {
         alert("❌ 저장 불가: 인계자 성명/인계일은 필수입니다.");
         return;
       }
+      if (!nextWorker?.id) {
+        alert("❌ 저장 불가: 후임 활동지원사를 검색한 뒤 목록에서 선택해주세요.");
+        return;
+      }
       if (!takeoverPersonName.trim() || !takeoverDate) {
         alert("❌ 저장 불가: 인수자 성명/인수일은 필수입니다.");
         return;
@@ -238,10 +242,6 @@ export default function Handovers() {
       }
       if (!historyOnly && nextWorker && !canWorkerReceiveMatching(nextWorker)) {
         alert("현재 인계에는 퇴사한 활동지원사를 배정할 수 없습니다. 과거 서류 작성이라면 과거 기록 보완을 선택해주세요.");
-        return;
-      }
-      if (!nextWorker?.id) {
-        alert("❌ 저장 불가: 후임 활동지원사를 선택해주세요.");
         return;
       }
       if (!prevWorker?.id) {
@@ -774,18 +774,11 @@ export default function Handovers() {
         </CardHeader>
         <CardContent className="space-y-4">
           <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); setDateLookupEnabled(event.target.checked); manualHistoricalWorker.current = false; if (event.target.checked) { setSelectedPrevWorkerId(""); setPrevSearchEditing(true); setHandoverPersonName(""); } if (!event.target.checked && nextWorker && !canWorkerReceiveMatching(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             <div>
               <Label>이용자(수급자) 선택 *</Label>
               <div className="mt-1">
                 <SearchableNameSelect label="인계인수서 이용자" value={userId} onValueChange={(id) => { setUserId(id); setSelectedPrevWorkerId(""); setPrevSearchEditing(historyOnly); setHandoverPersonName(""); if (historyOnly) { manualHistoricalWorker.current = false; setDateLookupEnabled(true); } }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} />
-              </div>
-            </div>
-
-            <div>
-              <Label>후임(인수자) 활동지원사 선택 *</Label>
-              <div className="mt-1">
-                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || canWorkerReceiveMatching(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"} · ${getWorkerOperationalStatus(worker)}` }))} />
               </div>
             </div>
           </div>
@@ -823,8 +816,8 @@ export default function Handovers() {
               {historyOnly && dateLookupEnabled && dateLookup.workers.length > 1 && <div className="mt-2 flex flex-wrap gap-1">{dateLookup.workers.map((worker) => <Button type="button" variant="outline" size="sm" key={worker.id} onClick={() => { manualHistoricalWorker.current = true; setPrevSearchEditing(false); setSelectedPrevWorkerId(worker.id); setHandoverPersonName(worker.name); }}>{worker.name} {worker.phone ? `(${worker.phone})` : ""}</Button>)}</div>}
             </div>
             <div>
-              <Label>인수자(후임 활동지원사) 성명 *</Label>
-              <Input list="handover-person-options" value={takeoverPersonName} onChange={(e) => setTakeoverPersonName(e.target.value)} placeholder="선택한 후임 활동지원사 이름" />
+              <Label>인수자(후임 활동지원사) 검색 및 선택 *</Label>
+              <SearchableNameSelect label="인수자 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || canWorkerReceiveMatching(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"} · ${getWorkerOperationalStatus(worker)}` }))} placeholder="활동지원사 이름 또는 연락처 검색 후 선택" />
             </div>
             <div>
               <Label>인수일 *</Label>
