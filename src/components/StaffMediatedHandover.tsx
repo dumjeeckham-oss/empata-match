@@ -4,6 +4,7 @@ import { Timestamp } from "@/lib/firebase";
 import { HANDOVER_STAFF_COLLECTION } from "@/lib/collectionNames";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 import { saveStaffIntake, saveStaffRelease } from "@/lib/staffHandoverApi";
+import { getReusableHandoverText } from "@/lib/handoverHistory";
 import { canWorkerReceiveMatching, getWorkerOperationalStatus, isWorkerRetired } from "@/lib/statusLifecycle";
 import { HandoverStaffDirectory } from "@/components/HandoverStaffDirectory";
 import { SearchableNameSelect } from "@/components/SearchableNameSelect";
@@ -51,6 +52,13 @@ export function StaffMediatedHandover({ users, workers, docs, matchingLogs, data
     setReason(item.reason || ""); setTasks(item.handoverTasks || ""); setNotes(item.notes || "");
     setSchedule(item.pendingServiceSchedule || []); setHandoverDate(todayLocal()); setTakeoverDate(todayLocal());
   };
+  const selectUser = (id: string) => {
+    setUserId(id);
+    setWorkerId("");
+    const previousText = getReusableHandoverText(docs, id);
+    setTasks(previousText.handoverTasks);
+    setNotes(previousText.notes);
+  };
   const save = async () => {
     if (disabled || !staff || !workerId) return;
     setSaving(true);
@@ -85,13 +93,13 @@ export function StaffMediatedHandover({ users, workers, docs, matchingLogs, data
     <p className="text-sm text-muted-foreground">① 전임 지원사에게서 전담인력이 인수하면 전임 서비스만 종료됩니다. ② 후임 지원사에게 인계할 때 매칭이 시작됩니다.</p>
     {staffLoading ? <p className="text-sm">전담인력 명단을 불러오는 중입니다.</p> : staffError ? <p className="text-sm text-destructive">전담인력 명단을 불러오지 못했습니다.</p> : <HandoverStaffDirectory people={people} />}
     {dataError && <p className="text-sm text-destructive">이용자 또는 활동지원사 정보를 불러오지 못했습니다. 다시 확인해주세요.</p>}
-    <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historicalOnly} onChange={(event) => { setHistoricalOnly(event.target.checked); setUserId(""); setWorkerId(""); setStaffId(""); setPendingId(""); }} /><span><strong>과거 인계인수서 기록 보완</strong><br />퇴사한 활동지원사도 검색할 수 있으며, 서류만 저장하고 현재 배정과 근무 상태는 변경하지 않습니다.</span></label>
+    <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historicalOnly} onChange={(event) => { setHistoricalOnly(event.target.checked); setUserId(""); setWorkerId(""); setStaffId(""); setPendingId(""); setTasks(""); setNotes(""); }} /><span><strong>과거 인계인수서 기록 보완</strong><br />퇴사한 활동지원사도 검색할 수 있으며, 서류만 저장하고 현재 배정과 근무 상태는 변경하지 않습니다.</span></label>
     <div className="flex flex-wrap gap-2"><Button type="button" variant={mode === "intake" ? "default" : "outline"} onClick={() => { setMode("intake"); setWorkerId(""); setStaffId(""); }}>① 전임 → 전담인력</Button><Button type="button" variant={mode === "release" ? "default" : "outline"} onClick={() => { setMode("release"); setWorkerId(""); setStaffId(""); }}>② 전담인력 → 후임 ({pending.length})</Button></div>
     {historicalOnly ? <div className="grid gap-3 md:grid-cols-2">
-      <div><Label>이용자 *</Label><SearchableNameSelect label="과거 전담인계 이용자" value={userId} onValueChange={(id) => { setUserId(id); setWorkerId(""); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} /></div>
+      <div><Label>이용자 *</Label><SearchableNameSelect label="과거 전담인계 이용자" value={userId} onValueChange={selectUser} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} /></div>
       <div><Label>{mode === "intake" ? "당시 전임 활동지원사" : "당시 후임 활동지원사"} *</Label><SearchableNameSelect label="과거 전담인계 활동지원사" value={workerId} onValueChange={setWorkerId} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"}${isWorkerRetired(worker) ? " · 퇴사" : ""}` }))} /></div>
     </div> : mode === "intake" ? <div className="grid gap-3 md:grid-cols-2">
-      <div><Label>이용자 *</Label><SearchableNameSelect label="전담인수 이용자" value={userId} onValueChange={(id) => { setUserId(id); setWorkerId(""); }} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} /></div>
+      <div><Label>이용자 *</Label><SearchableNameSelect label="전담인수 이용자" value={userId} onValueChange={selectUser} options={users.map((user) => ({ id: user.id, name: user.name, detail: user.phone || "연락처 없음" }))} /></div>
       <div><Label>종료할 전임 활동지원사 *</Label><SearchableNameSelect label="종료할 전임 활동지원사" value={workerId} onValueChange={setWorkerId} options={workers.filter((worker) => assignedIds.includes(worker.id)).map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} /></div>
     </div> : <div className="grid gap-3 md:grid-cols-2">
       <div><Label>전담인력 인수 후 대기 기록 *</Label><SearchableNameSelect label="인계 대기 기록" value={pendingId} onValueChange={selectPending} options={pending.map((item) => ({ id: item.id, name: item.userName, detail: `${item.userPhone || "연락처 없음"} · ${item.prevWorkerName || "전임 미등록"} → ${item.staffName || "전담인력"} · ${item.takeoverDate}` }))} /></div>

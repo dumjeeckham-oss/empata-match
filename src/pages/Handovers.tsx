@@ -16,7 +16,7 @@ import { toast } from "@/hooks/use-toast";
 import { Timestamp, db } from "@/lib/firebase";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { syncUserToWorkers } from "@/lib/assignments";
-import { buildHandoverDocumentHistory, findExistingMatchForHandover } from "@/lib/handoverHistory";
+import { buildHandoverDocumentHistory, findExistingMatchForHandover, getReusableHandoverText } from "@/lib/handoverHistory";
 import { findHistoricalWorkers, resolveHistoricalWorker } from "@/lib/handoverBackfill";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { formatVoucherTier } from "@/lib/userVoucher";
@@ -117,6 +117,13 @@ export default function Handovers() {
       }
     }
   }, [selectedUser, prevWorker, prevWorkerId, editingId, prevSearchEditing]);
+
+  useEffect(() => {
+    if (loading || !userId || editingId) return;
+    const previousText = getReusableHandoverText(docs, userId);
+    setHandoverTasks(previousText.handoverTasks);
+    setNotes(previousText.notes);
+  }, [userId, docs, loading, editingId]);
 
   // 이용자/활동지원사 관리에서 담당자 교체 시 넘어온 값으로 자동 채움
   useEffect(() => {

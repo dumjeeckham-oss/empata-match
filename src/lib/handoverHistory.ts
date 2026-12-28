@@ -1,4 +1,4 @@
-import type { DocumentMatchingHistoryEntry, MatchingHistoryRecord, MatchingHistoryReason, WeeklySchedule } from "@/types";
+import type { DocumentMatchingHistoryEntry, HandoverDocument, MatchingHistoryRecord, MatchingHistoryReason, WeeklySchedule } from "@/types";
 
 type WorkerIdentity = {
   id: string;
@@ -7,6 +7,16 @@ type WorkerIdentity = {
 };
 
 const HANDOVER_NOTE_PREFIX = "인계·인수서 작성";
+
+export function getReusableHandoverText(documents: HandoverDocument[], userId: string) {
+  const previous = documents
+    .filter((document) => document.userId === userId)
+    .sort((a, b) => String(b.takeoverDate || b.handoverDate || "").localeCompare(String(a.takeoverDate || a.handoverDate || "")));
+  return {
+    handoverTasks: previous.find((document) => String(document.handoverTasks || "").trim())?.handoverTasks || "",
+    notes: previous.find((document) => String(document.notes || "").trim())?.notes || "",
+  };
+}
 
 function isOpen(entry: DocumentMatchingHistoryEntry): boolean {
   return !entry.serviceEndDate;
