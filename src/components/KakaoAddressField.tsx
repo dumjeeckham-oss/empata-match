@@ -12,10 +12,10 @@ function loadPostcode(): Promise<void> {
   if (scriptPromise) return scriptPromise;
   scriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+    script.src = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("주소 검색 서비스를 불러오지 못했습니다."));
+    script.onerror = () => {\n      script.remove();\n      scriptPromise = null;\n      reject(new Error("주소 검색 서비스를 불러오지 못했습니다. 잠시 후 다시 시도해주세요."));\n    };
     document.head.appendChild(script);
   });
   return scriptPromise;
