@@ -105,6 +105,9 @@ export interface EventFormSlot {
   activeVersionId?: string;
   duplicatePolicy: "none" | "warn" | "block";
   duplicateFieldId?: string;
+  /** Optional managed staff survey audience and the response field used to match participants. */
+  surveyAudience?: "users" | "workers" | "none";
+  surveyIdentityFieldId?: string;
   expectedTargetCount?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -121,7 +124,7 @@ export interface EventFormVersion {
   version: number;
   fields: EventFormField[];
   formSnapshot?: Pick<EventFormSlot, "title" | "description" | "eventDateTime" | "location" | "poster" | "banner" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount">
-    & Partial<Pick<EventFormSlot, "duplicatePolicy" | "duplicateFieldId">>;
+    & Partial<Pick<EventFormSlot, "duplicatePolicy" | "duplicateFieldId" | "surveyAudience" | "surveyIdentityFieldId">>;
   publishedAt?: unknown;
   publishedBy?: string;
 }

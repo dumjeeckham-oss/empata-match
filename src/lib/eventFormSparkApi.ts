@@ -62,7 +62,7 @@ function publicFields(fields: EventFormField[]): EventFormField[] {
 }
 
 function formSnapshot(form: EventFormSlot, poster?: EventFormImageRef | null, banner?: EventFormImageRef | null) {
-  return serializable({ title: form.title, description: form.description, eventDateTime: form.eventDateTime, location: form.location, poster: publicImageRef(poster), banner: publicImageRef(banner), completionMessage: form.completionMessage, applicationStartAt: form.applicationStartAt, applicationEndAt: form.applicationEndAt, expectedTargetCount: form.expectedTargetCount, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId });
+  return serializable({ title: form.title, description: form.description, eventDateTime: form.eventDateTime, location: form.location, poster: publicImageRef(poster), banner: publicImageRef(banner), completionMessage: form.completionMessage, applicationStartAt: form.applicationStartAt, applicationEndAt: form.applicationEndAt, expectedTargetCount: form.expectedTargetCount, duplicatePolicy: form.duplicatePolicy, duplicateFieldId: form.duplicateFieldId, surveyAudience: form.surveyAudience || "none", surveyIdentityFieldId: form.surveyIdentityFieldId || "" });
 }
 
 function publicDocument(formId: string, form: EventFormSlot, roundId: string, versionId: string, fields: EventFormField[]) {
@@ -123,7 +123,7 @@ export const eventFormApi = {
   async saveDraft(payload: Partial<EventFormSlot> & { formId: string; fields: EventFormField[] }) {
     const staff = await requireStaff();
     if (!(await getDoc(doc(db, "eventForms", payload.formId))).exists()) throw new Error("폼을 찾을 수 없습니다.");
-    const update = { ...serializable({ title: String(payload.title || "").slice(0, 200), description: String(payload.description || "").slice(0, 10_000), eventDateTime: payload.eventDateTime || "", location: String(payload.location || "").slice(0, 500), poster: payload.poster || null, banner: payload.banner || null, applicationStartAt: payload.applicationStartAt || "", applicationEndAt: payload.applicationEndAt || "", completionMessage: String(payload.completionMessage || "").slice(0, 2_000), duplicatePolicy: payload.duplicatePolicy || "none", duplicateFieldId: payload.duplicateFieldId || "", expectedTargetCount: Number(payload.expectedTargetCount || 0), draftFields: payload.fields }), updatedBy: staff.uid, updatedAt: serverTimestamp() };
+    const update = { ...serializable({ title: String(payload.title || "").slice(0, 200), description: String(payload.description || "").slice(0, 10_000), eventDateTime: payload.eventDateTime || "", location: String(payload.location || "").slice(0, 500), poster: payload.poster || null, banner: payload.banner || null, applicationStartAt: payload.applicationStartAt || "", applicationEndAt: payload.applicationEndAt || "", completionMessage: String(payload.completionMessage || "").slice(0, 2_000), duplicatePolicy: payload.duplicatePolicy || "none", duplicateFieldId: payload.duplicateFieldId || "", surveyAudience: payload.surveyAudience || "none", surveyIdentityFieldId: payload.surveyIdentityFieldId || "", expectedTargetCount: Number(payload.expectedTargetCount || 0), draftFields: payload.fields }), updatedBy: staff.uid, updatedAt: serverTimestamp() };
     const batch = writeBatch(db);
     batch.update(doc(db, "eventForms", payload.formId), update);
     batch.update(doc(db, "eventForms", payload.formId), { contentRevision: increment(1) });
@@ -137,6 +137,10 @@ export const eventFormApi = {
     if (!first.exists()) throw new Error("폼을 찾을 수 없습니다.");
     const form = { id: formId, ...first.data() } as EventFormSlot & { draftFields?: EventFormField[]; versionCounter?: number };
     const fields = serializable(form.draftFields || []), images = validatePublishLimits(fields, form.poster, form.banner);
+    if (form.surveyAudience && form.surveyAudience !== "none") {
+      const identityField = fields.find((field) => field.id === form.surveyIdentityFieldId && field.visible && ["phone", "name", "shortText"].includes(field.type));
+      if (!identityField?.required) throw new Error("대상 설문은 필수 응답으로 설정된 이름 또는 연락처 문항을 지정해주세요.");
+    }
     await ensureImageDocuments(formId, images);
     const versionId = createEventFormId("version"), roundId = form.activeRoundId;
     if (!roundId || !form.tokenHash) throw new Error("활성 회차 또는 공유 token 정보가 없습니다.");
