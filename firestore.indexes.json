@@ -11,6 +11,11 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "counselingHandwritingMemos",
+      "fieldPath": "strokesJson",
+      "indexes": []
+    },
+    {
       "collectionGroup": "eventFormImageBlobs",
       "fieldPath": "dataBase64",
       "indexes": []

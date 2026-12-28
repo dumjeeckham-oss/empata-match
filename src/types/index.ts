@@ -23,7 +23,7 @@ export const EXPERIENCE_OPTIONS = [
 
 export const TERMINATION_REASONS = [
   "사망", "이중서비스", "기관변경", "타서비스전환",
-  "등급변경", "병원장기입원", "사업변경", "가족활동가",
+  "등급변경", "병원장기입원", "사업변경", "가족이 직접 돌봄",
   "개인사정", "기타",
 ] as const;
 
@@ -75,6 +75,8 @@ export interface ServiceUser {
   phone: string;
   /** 연락처가 이용자 본인 번호인지 여부 */
   isOwnPhone?: boolean;
+  /** 주민등록번호는 문자열로 저장하여 앞자리 0과 하이픈을 보존한다. */
+  residentNumber?: string;
   /** 본인 번호가 아닐 때 연락처 소유자와의 관계 */
   phoneOwnerRelation?: string;
   /** 본인 번호가 아닐 때 연락처 소유자 이름 */
@@ -88,13 +90,17 @@ export interface ServiceUser {
   voucherTier: number;
   /** 직접 입력한 바우처 구간명 */
   voucherTierLabel?: string;
+  /** 소득수준 구분: 가형~바형 */
+  voucherIncomeType?: string;
   voucherHours?: number;
   /** 시도 추가시간 + 시군구 추가시간 합계 */
   additionalHours?: number;
   /** 시도 추가시간 */
   provinceAdditionalHours?: number;
+  provinceAdditionalName?: string;
   /** 시군구 추가시간 */
   cityAdditionalHours?: number;
+  cityAdditionalName?: string;
   /** 기관 매칭이 아니라 이용자·활동지원사가 이미 매칭된 상태로 계약한 경우 */
   isPreMatched?: boolean;
   requiredDays: string;
@@ -160,10 +166,15 @@ export interface Worker {
   id?: string;
   name: string;
   age: number;
+  birthDate?: string;
   gender: string;
   /** Excel/Firebase 원본 필드 호환: 활동지원사 성별 */
   txtHSex?: string;
   phone: string;
+  /** 주민등록번호는 문자열로 저장하여 앞자리 0과 하이픈을 보존한다. */
+  residentNumber?: string;
+  /** 급여/결제 시스템 식별자 */
+  paymentId?: string;
   residenceArea: string;
   preferredArea: string;
   address: string;
@@ -178,6 +189,10 @@ export interface Worker {
   rejectedTasks: string;
   canDrive: boolean;
   animalAllergy: boolean;
+  canSupportDiaper?: boolean;
+  canSupportAdults?: boolean;
+  canSupportMaleUsers?: boolean;
+  employedElsewhere?: boolean;
   isForeigner?: boolean;
   hasF4?: boolean;
   hasF5?: boolean;
@@ -224,12 +239,14 @@ export interface Worker {
 }
 
 export interface CounselingRecord {
+  revision?: number;
   id?: string;
   targetType: "이용자" | "활동지원사";
   targetId: string;
   targetName: string;
   counselorName: string;
   date: string;
+  title?: string;
   content: string;
   /** 상담 결과 */
   result?: string;
@@ -245,6 +262,8 @@ export interface TerminationDocument {
   date: string;
   reasons: string[];
   reasonDetail: string;
+  otherReason?: string;
+  personalReason?: string;
   handoverNote?: string;
   approverDandang?: string;
   approverCenterJang?: string;
@@ -270,6 +289,7 @@ export interface HandoverDocument {
   userAddress: string;
   voucherTier: number;
   voucherTierLabel?: string;
+  voucherIncomeType?: string;
   disabilityType: string;
   reason: string;
   handoverPersonName: string;
@@ -284,6 +304,17 @@ export interface HandoverDocument {
   nextWorkerPhone?: string;
   handoverTasks?: string;
   notes?: string;
+  /** 과거 서류만 보완하며 현재 배정을 변경하지 않는 기록 */
+  historicalRecordOnly?: boolean;
+  sourceMatchingHistoryId?: string;
+  handoverKind?: "staff_intake" | "staff_to_worker";
+  staffStage?: "pending" | "completed";
+  staffId?: string;
+  staffName?: string;
+  staffRole?: string;
+  linkedHandoverId?: string;
+  successorHandoverId?: string;
+  pendingServiceSchedule?: WeeklySchedule[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -340,9 +371,19 @@ export interface VoucherChangeHistoryEntry {
   changeDate: string;
   previousTier: number;
   previousTierLabel?: string;
+  previousIncomeType?: string;
   previousHours: number;
+  previousProvinceAdditionalHours?: number;
+  nextProvinceAdditionalHours?: number;
+  previousProvinceAdditionalName?: string;
+  nextProvinceAdditionalName?: string;
+  previousCityAdditionalHours?: number;
+  nextCityAdditionalHours?: number;
+  previousCityAdditionalName?: string;
+  nextCityAdditionalName?: string;
   nextTier: number;
   nextTierLabel?: string;
+  nextIncomeType?: string;
   nextHours: number;
   previousSupportTypes: string[];
   nextSupportTypes: string[];
@@ -361,18 +402,40 @@ export interface SalaryChangeDocument {
   address: string;
   previousTier: number;
   previousTierLabel?: string;
+  previousIncomeType?: string;
   previousHours: number;
+  previousProvinceAdditionalHours?: number;
+  nextProvinceAdditionalHours?: number;
+  previousProvinceAdditionalName?: string;
+  nextProvinceAdditionalName?: string;
+  previousCityAdditionalHours?: number;
+  nextCityAdditionalHours?: number;
+  previousCityAdditionalName?: string;
+  nextCityAdditionalName?: string;
   nextTier: number;
   nextTierLabel?: string;
+  nextIncomeType?: string;
   nextHours: number;
+  /** 변경 후 서비스가 적용될 활동지원사별 요일·시간 */
+  requiredWorkerId?: string;
+  requiredWorkerName?: string;
+  requiredSchedule?: WeeklySchedule[];
+  /** 필요 요일 및 시간에 덧붙이는 의견 */
+  scheduleNote?: string;
+  /** 적용일이 속한 이용자 계약 회차 */
+  contractPeriodId?: string;
+  contractPeriodStartDate?: string;
+  contractPeriodEndDate?: string | null;
   counselingNotes: string;
   changeReason: string;
   previousSupportTypes: string[];
   nextSupportTypes: string[];
+  previousSupportDetail?: string;
   nextSupportDetail?: string;
   confirmationItems: string[];
   effectiveDate: string;
   staffName: string;
+  staffId?: string;
   writtenDate: string;
   createdAt?: unknown;
   updatedAt?: unknown;

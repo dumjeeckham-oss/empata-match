@@ -1,5 +1,5 @@
-import type { ServiceUser, Worker } from "@/types";
-import { getWorkerAssignmentIds, resolveWorkerContractStatus } from "@/lib/statusLifecycle";
+import { VOUCHER_HOURS, type ServiceUser, type Worker } from "@/types";
+import { resolveWorkerContractStatus } from "@/lib/statusLifecycle";
 
 function normalizePhone(phone: unknown): string {
   return String(phone ?? "").replace(/\D/g, "");
@@ -123,6 +123,18 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
       : [];
 
   const terminationReason = String(raw.terminationReason ?? raw.txtUMemostop ?? raw["중단사유"] ?? raw["종결사유"] ?? "");
+  const rawVoucherTier = raw.voucherTier ?? raw["바우처구간"] ?? raw["활동지원구간"] ?? raw["구간"];
+  const voucherTierText = String(rawVoucherTier ?? "").trim();
+  const tierMatch = voucherTierText.match(/\d{1,2}/);
+  const parsedVoucherTier = tierMatch ? Number(tierMatch[0]) : voucherTierText ? Number(voucherTierText) : Number.NaN;
+  const voucherTier = Number.isInteger(parsedVoucherTier) && parsedVoucherTier >= 0 && parsedVoucherTier <= 15
+    ? parsedVoucherTier
+    : undefined;
+  const rawVoucherHours = raw.voucherHours ?? raw["바우처시간"] ?? raw["월바우처시간"];
+  const parsedVoucherHours = Number(String(rawVoucherHours ?? "").replace(/[^0-9.]/g, ""));
+  const voucherHours = Number.isFinite(parsedVoucherHours) && parsedVoucherHours > 0
+    ? parsedVoucherHours
+    : voucherTier !== undefined ? VOUCHER_HOURS[voucherTier] || undefined : undefined;
   const serviceStartDate = toYmd(
     raw.serviceStartDate ??
       raw.firstServiceDate ??
@@ -161,7 +173,10 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
     isOwnPhone: raw.isOwnPhone === undefined ? !String(raw.phoneOwnerRelation ?? raw.phoneOwnerName ?? raw["연락처관계"] ?? raw["연락처소유자"] ?? "").trim() : Boolean(raw.isOwnPhone),
     phoneOwnerRelation: String(raw.phoneOwnerRelation ?? raw["연락처관계"] ?? raw["관계"] ?? ""),
     phoneOwnerName: String(raw.phoneOwnerName ?? raw["연락처소유자"] ?? raw["연락처주체"] ?? ""),
-    voucherHours: Number(raw.voucherHours ?? raw["바우처시간"] ?? raw["월바우처시간"] ?? 0) || undefined,
+    residentNumber: String(raw.residentNumber ?? raw["주민등록번호"] ?? raw["주민번호"] ?? ""),
+    voucherIncomeType: String(raw.voucherIncomeType ?? raw["소득구간"] ?? raw["소득유형"] ?? ""),
+    ...(voucherTier !== undefined ? { voucherTier } : {}),
+    voucherHours,
     provinceAdditionalHours: Number(raw.provinceAdditionalHours ?? raw["시도추가시간"] ?? raw["시도 추가시간"] ?? 0) || 0,
     cityAdditionalHours: Number(raw.cityAdditionalHours ?? raw["시군구추가시간"] ?? raw["시군구 추가시간"] ?? 0) || 0,
     additionalHours:
@@ -186,7 +201,13 @@ export function normalizeServiceUser(raw: Record<string, unknown>): Partial<Serv
 }
 
 export function normalizeWorker(raw: Record<string, unknown>): Partial<Worker> {
-  const ids = getWorkerAssignmentIds(raw);
+  const ids = Array.isArray(raw.assignedUserIds)
+    ? (raw.assignedUserIds as string[])
+    : Array.isArray(raw.assigned_users)
+      ? (raw.assigned_users as string[])
+    : raw.assignedUserId
+      ? [String(raw.assignedUserId)]
+      : [];
   const names = Array.isArray(raw.assignedUserNames)
     ? (raw.assignedUserNames as string[])
     : raw.assignedUserName
@@ -220,8 +241,8 @@ export function normalizeWorker(raw: Record<string, unknown>): Partial<Worker> {
   const derivedStatus = resolveWorkerContractStatus({
     ...raw,
     contractStatus: rawStatus,
-    assignedUserIds: ids,
-    assigned_users: ids,
+    assignedUserIds: ids.filter(Boolean),
+    assigned_users: ids.filter(Boolean),
     retirementDate,
     resignationDate: retirementDate || resignationDate,
   } as unknown as Worker);
@@ -234,12 +255,15 @@ export function normalizeWorker(raw: Record<string, unknown>): Partial<Worker> {
 
   return {
     ...raw,
-    assignedUserIds: ids,
-    assigned_users: ids,
+    assignedUserIds: ids.filter(Boolean),
+    assigned_users: ids.filter(Boolean),
     assignedUserNames: names,
     assignedUserPhones: phones,
     gender: String(raw.gender ?? raw.txtHSex ?? ""),
     txtHSex: String(raw.txtHSex ?? raw.gender ?? ""),
+    residentNumber: String(raw.residentNumber ?? raw["주민등록번호"] ?? raw["주민번호"] ?? ""),
+    paymentId: String(raw.paymentId ?? raw["결제ID"] ?? raw["결제id"] ?? raw["결제번호"] ?? ""),
+    birthDate: toYmd(raw.birthDate ?? raw["생년월일"] ?? raw["출생일"]),
     contractStatus: derivedStatus,
     experience: derivedExperience,
     certificateDate: toYmd(raw.certificateDate ?? raw["이수일자"] ?? raw["교육이수일"]),

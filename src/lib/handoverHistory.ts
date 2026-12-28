@@ -1,4 +1,4 @@
-import type { DocumentMatchingHistoryEntry, MatchingHistoryRecord, MatchingHistoryReason, WeeklySchedule } from "@/types";
+import type { DocumentMatchingHistoryEntry, HandoverDocument, MatchingHistoryRecord, MatchingHistoryReason, WeeklySchedule } from "@/types";
 
 type WorkerIdentity = {
   id: string;
@@ -7,6 +7,16 @@ type WorkerIdentity = {
 };
 
 const HANDOVER_NOTE_PREFIX = "인계·인수서 작성";
+
+export function getReusableHandoverText(documents: HandoverDocument[], userId: string) {
+  const previous = documents
+    .filter((document) => document.userId === userId)
+    .sort((a, b) => String(b.takeoverDate || b.handoverDate || "").localeCompare(String(a.takeoverDate || a.handoverDate || "")));
+  return {
+    handoverTasks: previous.find((document) => String(document.handoverTasks || "").trim())?.handoverTasks || "",
+    notes: previous.find((document) => String(document.notes || "").trim())?.notes || "",
+  };
+}
 
 function isOpen(entry: DocumentMatchingHistoryEntry): boolean {
   return !entry.serviceEndDate;
@@ -111,7 +121,7 @@ export function collapseHandoverDuplicateMatches<T extends MatchingHistoryRecord
     const uninterruptedOriginal = ordinaryMatches.some((original) => {
       if (original.userId !== record.userId || original.workerId !== record.workerId || original.date > record.date) return false;
       return !records.some((event) => {
-        if (event.userId !== record.userId || event.workerId !== record.workerId || event.type !== "해제") return false;
+        if (event.userId !== record.userId || event.workerId !== record.workerId || (event.type !== "해제" && !event.endDate)) return false;
         const releaseDate = event.endDate || event.date;
         return releaseDate >= original.date && releaseDate < record.date;
       });

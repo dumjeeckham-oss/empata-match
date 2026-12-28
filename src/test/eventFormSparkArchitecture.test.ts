@@ -56,6 +56,11 @@ describe("Spark 행사 폼 운영 아키텍처", () => {
     ]);
     expect(indexes.fieldOverrides).toEqual([
       {
+        collectionGroup: "counselingHandwritingMemos",
+        fieldPath: "strokesJson",
+        indexes: [],
+      },
+      {
         collectionGroup: "eventFormImageBlobs",
         fieldPath: "dataBase64",
         indexes: [],

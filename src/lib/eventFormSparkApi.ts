@@ -16,6 +16,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { resolveStaffRole } from "@/lib/staffAccess";
 import { EVENT_FORM_COLLECTIONS } from "@/lib/collectionNames";
 import { answeredQuestionIds, requiredQuestionIds } from "@/lib/eventFormReuse";
 import { ensureAnonymousEventFormUser, publicEventFormDb } from "@/lib/eventFormPublicFirebase";
@@ -39,9 +40,9 @@ const serializable = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 async function requireStaff(): Promise<StaffContext> {
   const user = auth.currentUser;
   if (!user) throw new Error("로그인이 필요합니다.");
-  const role = (await user.getIdTokenResult()).claims.role;
-  if (typeof role !== "string" || !STAFF_ROLES.has(role)) throw new Error("관리자 또는 전담사회복지사 권한이 필요합니다.");
-  return { uid: user.uid, role: role as StaffContext["role"] };
+  const role = await resolveStaffRole(user);
+  if (!role || !STAFF_ROLES.has(role)) throw new Error("관리자 또는 전담사회복지사 권한이 필요합니다.");
+  return { uid: user.uid, role };
 }
 
 const auditRecord = (formId: string, actorUid: string, action: string, details: Record<string, unknown> = {}) => ({ formId, actorUid, action, details: serializable(details), at: serverTimestamp() });

@@ -1,4 +1,5 @@
 import { Checkbox } from "@/components/ui/checkbox";
+import { StickySearch } from "@/components/StickySearch";
 import { useMemo, useState, useEffect } from "react";
 import { useCollection } from "@/hooks/useFirestore";
 import { type ServiceUser, type Worker, type MatchResult, type CounselingRecord, type MatchingHistoryRecord, SUPPORT_TYPES } from "@/types";
@@ -23,14 +24,14 @@ import {
   formatWorkerMatchingTime,
   getUserCautionTags,
   getUserRequestTags,
-  getWorkerAdditionalInfoTags,
   getWorkerAvailableTags,
-  getWorkerPreviewAddress,
-  getWorkerPreviewNotes,
   getWorkerUnavailableTags,
 } from "@/lib/matchingCardInfo";
 import { recordMatchingFailure, MATCHING_FAILURE_REASONS, MATCHING_FAILURE_SCORE_DELTA } from "@/lib/matchingFailure";
 import { getWorkerStatusBadges, isWorkerWaitingForMatch } from "@/lib/statusLifecycle";
+import { matchesWorkerFilters, type WorkerTimeBand } from "@/lib/workerFilters";
+import { getComparableDateValue } from "@/lib/utils";
+import { WorkerScheduleOverview } from "@/components/WorkerScheduleOverview";
 
 const FAILURE_REASONS = MATCHING_FAILURE_REASONS;
 const FAILURE_SCORE_DELTA = MATCHING_FAILURE_SCORE_DELTA;
@@ -64,7 +65,13 @@ const Matching = () => {
   const [nameSearch, setNameSearch] = useState<string>("");
   const [filterForeigners, setFilterForeigners] = useState(false);
   const [filterWeekend, setFilterWeekend] = useState(false);
+  const [filterCanDrive, setFilterCanDrive] = useState(false);
   const [supportFilters, setSupportFilters] = useState<string[]>([]);
+  const [genderFilters, setGenderFilters] = useState<string[]>([]);
+  const [ageRange, setAgeRange] = useState<[number, number]>([20, 70]);
+  const [ageFilterActive, setAgeFilterActive] = useState(false);
+  const [timeBandFilters, setTimeBandFilters] = useState<WorkerTimeBand[]>([]);
+  const [capabilityFilters, setCapabilityFilters] = useState<string[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [results, setResults] = useState<MatchResult[]>([]);
   const [manualSearch, setManualSearch] = useState<string>("");
@@ -74,6 +81,7 @@ const Matching = () => {
     rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string; workerId?: string }>;
   } | null>(null);
   const [failureDialog, setFailureDialog] = useState<{ user: ServiceUser & { id: string }; worker: Worker & { id: string }; score: number } | null>(null);
+  const [workerDetail, setWorkerDetail] = useState<Worker | null>(null);
   const [failureReason, setFailureReason] = useState<string>(FAILURE_REASONS[0]);
   const [failureDetail, setFailureDetail] = useState("");
 
@@ -81,7 +89,7 @@ const Matching = () => {
   const navigate = useNavigate();
 
   const openWorkerDetail = (worker: Worker) => {
-    if (worker.id) navigate(`/workers?detailId=${encodeURIComponent(worker.id)}`);
+    setWorkerDetail(worker);
   };
 
   useEffect(() => {
@@ -127,8 +135,12 @@ const Matching = () => {
     toast({ title: "매칭 실패 이력 저장", description: "이 조합의 거부점수가 추천 결과에 반영됩니다." });
   };
 
-  const waitingUsers = users.filter((u) => u.contractStatus === "대기");
-  const waitingWorkers = workers.filter((worker) => isWorkerWaitingForMatch(worker));
+  const waitingUsers = users
+    .filter((u) => u.contractStatus === "대기")
+    .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)));
+  const waitingWorkers = workers
+    .filter((worker) => isWorkerWaitingForMatch(worker))
+    .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)));
   const selectedUser = users.find((u) => u.id === selectedUserId);
 
   const filteredUsers = waitingUsers.filter((u) =>
@@ -144,9 +156,19 @@ const Matching = () => {
         if (!hasWeekend) return false;
       }
       if (supportFilters.length > 0 && !w.supportTypes?.some((t) => supportFilters.includes(t))) return false;
-      return true;
+      if (filterCanDrive && !w.canDrive) return false;
+      return matchesWorkerFilters(w, {
+        genders: genderFilters,
+        minAge: ageFilterActive ? ageRange[0] : undefined,
+        maxAge: ageFilterActive ? ageRange[1] : undefined,
+        timeBands: timeBandFilters,
+        canSupportDiaper: capabilityFilters.includes("diaper"),
+        noAnimalAllergy: capabilityFilters.includes("no-animal-allergy"),
+        canSupportAdults: capabilityFilters.includes("adults"),
+        canSupportMaleUsers: capabilityFilters.includes("male-users"),
+      });
     });
-  }, [waitingWorkers, filterForeigners, filterWeekend, supportFilters]);
+  }, [waitingWorkers, filterForeigners, filterWeekend, supportFilters, filterCanDrive, genderFilters, ageRange, ageFilterActive, timeBandFilters, capabilityFilters]);
 
   const globalTopMatches = useMemo(() => {
     return waitingUsers.map(u => {
@@ -162,6 +184,24 @@ const Matching = () => {
     if (!selectedUser) return;
     const res = matchUserWithWorkers(selectedUser, filteredWorkers);
     setResults(res);
+  };
+
+  const resetSearchFilters = () => {
+    setNameSearch("");
+    setManualSearch("");
+    setFilterForeigners(false);
+    setFilterWeekend(false);
+    setFilterCanDrive(false);
+    setSupportFilters([]);
+    setGenderFilters([]);
+    setAgeRange([20, 70]);
+    setAgeFilterActive(false);
+    setTimeBandFilters([]);
+    setCapabilityFilters([]);
+    setSelectedUserId("");
+    setManualWorkerId("");
+    setResults([]);
+    navigate("/matching");
   };
 
   const handleSelectUser = (userId: string) => {
@@ -334,7 +374,13 @@ const Matching = () => {
 
   return (
     <div>
-      <h1 className="page-header">이용자-활동지원사 매칭</h1>
+      <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="page-header mb-1">활동지원사 조건 검색·비교</h1>
+          <p className="text-sm text-muted-foreground">이용자 조건과 활동지원사 근무 조건을 확인하고, 후보별 추천점수를 비교합니다.</p>
+        </div>
+        <Badge variant="outline" className="w-fit">읽기 전용 비교 · 매칭 확정은 별도 동작</Badge>
+      </div>
       <Card className="mb-6 border-primary/20">
         <CardHeader className="pb-3">
           <CardTitle className="text-base">매칭 성과 대시보드</CardTitle>
@@ -427,8 +473,8 @@ const Matching = () => {
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-base">필터링 선택 및 추천매칭</CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">필터를 적용한 뒤 이용자를 선택하면 우측 지원사 카드에 추천점수가 표시됩니다.</p>
+              <CardTitle className="text-base">활동지원사 검색필터</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">조건을 여러 개 선택하면 대기 중인 지원사 목록과 추천 결과가 즉시 좁혀집니다.</p>
             </div>
             <Button onClick={runMatching} disabled={!selectedUser} className="w-full sm:w-auto">
               {selectedUser ? `${selectedUser.name} 추천매칭 실행` : "이용자를 먼저 선택하세요"}
@@ -436,7 +482,25 @@ const Matching = () => {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+            <div>
+              <label htmlFor="worker-filter-search" className="mb-1 block text-xs font-medium text-muted-foreground">활동지원사 이름·연락처·지역</label>
+              <Input
+                id="worker-filter-search"
+                placeholder="검색어를 입력하세요"
+                value={manualSearch}
+                onChange={(e) => setManualSearch(e.target.value)}
+              />
+            </div>
+            <Button type="button" variant="outline" onClick={resetSearchFilters}>필터 초기화</Button>
+          </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {["여성", "남성"].map((gender) => (
+              <div key={gender} className="flex items-center gap-2">
+                <Checkbox id={`gender-filter-${gender}`} checked={genderFilters.includes(gender)} onCheckedChange={(checked) => setGenderFilters((prev) => checked ? [...new Set([...prev, gender])] : prev.filter((item) => item !== gender))} />
+                <label htmlFor={`gender-filter-${gender}`} className="cursor-pointer text-sm">{gender}</label>
+              </div>
+            ))}
             <div className="flex items-center gap-2">
               <Checkbox id="filterForeigners" checked={filterForeigners} onCheckedChange={(checked) => setFilterForeigners(!!checked)} />
               <label htmlFor="filterForeigners" className="cursor-pointer text-sm">외국인만</label>
@@ -445,6 +509,10 @@ const Matching = () => {
               <Checkbox id="filterWeekend" checked={filterWeekend} onCheckedChange={(checked) => setFilterWeekend(!!checked)} />
               <label htmlFor="filterWeekend" className="cursor-pointer text-sm">주말 가능</label>
             </div>
+            <div className="flex items-center gap-2">
+              <Checkbox id="filterCanDrive" checked={filterCanDrive} onCheckedChange={(checked) => setFilterCanDrive(!!checked)} />
+              <label htmlFor="filterCanDrive" className="cursor-pointer text-sm">차량 운전 가능</label>
+            </div>
             {SUPPORT_TYPES.map((type) => (
               <div key={type} className="flex items-center gap-2">
                 <Checkbox id={`support-filter-${type}`} checked={supportFilters.includes(type)} onCheckedChange={() => toggleSupportFilter(type)} />
@@ -452,26 +520,43 @@ const Matching = () => {
               </div>
             ))}
           </div>
+          <div className="grid gap-3 rounded-md border bg-muted/20 p-3 md:grid-cols-2">
+            <div>
+              <div className="flex items-center justify-between"><span className="text-sm font-medium">나이 범위</span><Checkbox id="age-filter-active" checked={ageFilterActive} onCheckedChange={(checked) => setAgeFilterActive(!!checked)} /><label htmlFor="age-filter-active" className="text-xs">사용</label></div>
+              <div className="mt-2 flex items-center gap-2 text-xs"><input aria-label="최소 나이" type="range" min={20} max={70} value={ageRange[0]} disabled={!ageFilterActive} onChange={(event) => setAgeRange(([_, max]) => [Math.min(Number(event.target.value), max), max])} /><input aria-label="최대 나이" type="range" min={20} max={70} value={ageRange[1]} disabled={!ageFilterActive} onChange={(event) => setAgeRange(([min]) => [min, Math.max(Number(event.target.value), min)])} /><span>{ageRange[0]}~{ageRange[1]}세</span></div>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {(["오전", "오후"] as WorkerTimeBand[]).map((band) => <div key={band} className="flex items-center gap-2"><Checkbox id={`time-filter-${band}`} checked={timeBandFilters.includes(band)} onCheckedChange={(checked) => setTimeBandFilters((prev) => checked ? [...new Set([...prev, band])] : prev.filter((item) => item !== band))} /><label htmlFor={`time-filter-${band}`} className="text-sm">{band} 가능</label></div>)}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 md:col-span-2">
+              {[["diaper", "기저귀 지원 가능"], ["no-animal-allergy", "동물 알레르기 없음"], ["adults", "성인 이용자 지원"], ["male-users", "남성 이용자 지원"]].map(([key, label]) => <div key={key} className="flex items-center gap-2"><Checkbox id={`capability-filter-${key}`} checked={capabilityFilters.includes(key)} onCheckedChange={(checked) => setCapabilityFilters((prev) => checked ? [...new Set([...prev, key])] : prev.filter((item) => item !== key))} /><label htmlFor={`capability-filter-${key}`} className="text-sm">{label}</label></div>)}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             <Badge variant="outline">대기 이용자 {filteredUsers.length}명</Badge>
             <Badge variant="outline">조건에 맞는 대기 지원사 {filteredWorkers.length}명</Badge>
           </div>
+          {filteredWorkers.length === 0 && (
+            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">현재 조건에 맞는 활동지원사가 없습니다. 필터를 바꾸거나 초기화해 주세요.</p>
+          )}
         </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {/* 좌측: 매칭 대기 이용자 목록 */}
         <div className="space-y-4">
-          <div>
-            <h2 className="text-base font-semibold">매칭 대기중인 이용자 ({filteredUsers.length}명)</h2>
-            <p className="text-xs text-muted-foreground">카드를 선택하면 우측 지원사별 추천점수를 바로 비교할 수 있습니다.</p>
-          </div>
-          <Input
-            placeholder="이름 검색..."
-            value={nameSearch}
-            onChange={(e) => setNameSearch(e.target.value)}
-            className="w-full"
-          />
+          <StickySearch><div className="space-y-3 bg-background pb-2">
+            <div>
+              <h2 className="text-base font-semibold">매칭 대기중인 이용자 ({filteredUsers.length}명)</h2>
+              <p className="text-xs text-muted-foreground">카드를 선택하면 우측 지원사별 추천점수를 바로 비교할 수 있습니다.</p>
+            </div>
+            <Input
+              placeholder="이름 검색..."
+              value={nameSearch}
+              onChange={(e) => setNameSearch(e.target.value)}
+              className="w-full"
+            />
+          </div></StickySearch>
           <div className="h-[560px] overflow-y-auto rounded-lg border bg-card p-2">
             {filteredUsers.length === 0 ? (
               <p className="p-4 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</p>
@@ -518,11 +603,13 @@ const Matching = () => {
         {/* 우측: 매칭 대기 활동지원사 목록 + 추천 결과 */}
         <div className="space-y-6">
           <div className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold">매칭 대기중인 활동지원사 ({visibleWorkers.length}명)</h2>
-              <p className="text-xs text-muted-foreground">퇴사자는 자동 제외되며, 카드를 누르면 선택 이용자와의 적합도를 확인할 수 있습니다.</p>
-            </div>
-            <Input placeholder="지원사 이름·연락처·주소 검색..." value={manualSearch} onChange={(event) => setManualSearch(event.target.value)} />
+            <StickySearch><div className="space-y-3 bg-background pb-2">
+              <div>
+                <h2 className="text-base font-semibold">매칭 대기중인 활동지원사 ({visibleWorkers.length}명)</h2>
+                <p className="text-xs text-muted-foreground">퇴사자는 자동 제외되며, 카드를 누르면 선택 이용자와의 적합도를 확인할 수 있습니다.</p>
+              </div>
+              <Input placeholder="지원사 이름·연락처·주소 검색..." value={manualSearch} onChange={(event) => setManualSearch(event.target.value)} />
+            </div></StickySearch>
             <div className="h-[560px] space-y-2 overflow-y-auto rounded-lg border bg-card p-2">
               {visibleWorkers.length === 0 ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">조건에 맞는 대기 활동지원사가 없습니다.</p>
@@ -530,10 +617,7 @@ const Matching = () => {
                 const score = scoreByWorkerId.get(worker.id);
                 const rank = recommendedRankByWorkerId.get(worker.id);
                 const availableTags = getWorkerAvailableTags(worker);
-                const additionalInfoTags = getWorkerAdditionalInfoTags(worker);
                 const unavailableTags = getWorkerUnavailableTags(worker);
-                const previewAddress = getWorkerPreviewAddress(worker);
-                const previewNotes = getWorkerPreviewNotes(worker);
                 return (
                   <div key={worker.id} className={`rounded-lg border p-3 transition hover:border-primary/50 ${manualWorkerId === worker.id ? "border-primary bg-primary/5 ring-1 ring-primary/20" : ""}`}>
                     <button type="button" className="w-full text-left" onClick={() => setManualWorkerId(worker.id || "")}>
@@ -543,45 +627,25 @@ const Matching = () => {
                             <span className="font-bold">{worker.name}</span>
                             {rank && <Badge className="bg-primary text-primary-foreground">추천 {rank}순위</Badge>}
                           </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{worker.age || "나이 미등록"}세 · {worker.gender || "성별 미등록"}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{worker.age || "나이 미등록"}세 · {worker.gender || "성별 미등록"} · {worker.address || worker.residenceArea || "주소 미등록"}</p>
                         </div>
                         {score && <span className="whitespace-nowrap text-sm font-bold text-primary">{score.score.toFixed(0)}점</span>}
                       </div>
-                      <div className="mt-3 space-y-2 text-xs">
-                        <div className="rounded-md border bg-background p-2">
-                          <p className="font-semibold text-foreground">주소</p>
-                          <p className="mt-1 break-words text-muted-foreground">{previewAddress || "주소 미등록"}</p>
+                      <div className="mt-3 rounded-md bg-muted/40 p-2 text-xs">
+                        <p><strong>활동가능시간:</strong> {formatWorkerMatchingTime(worker)}</p>
+                        {worker.preferredArea && <p className="mt-1"><strong>희망지역:</strong> {worker.preferredArea}</p>}
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[11px] font-semibold text-emerald-700">업무가능 사항</p>
+                          <div className="mt-1 flex flex-wrap gap-1">{availableTags.length ? availableTags.map((tag) => <Badge key={tag} className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">{tag}</Badge>) : <span className="text-xs text-muted-foreground">등록 없음</span>}</div>
                         </div>
-                        <div className="rounded-md bg-muted/40 p-2">
-                          <p className="font-semibold text-foreground">희망 근무 조건</p>
-                          <p className="mt-1 break-words"><strong>요일·시간:</strong> {formatWorkerMatchingTime(worker)}</p>
-                          {worker.preferredArea && <p className="mt-1 break-words"><strong>희망지역:</strong> {worker.preferredArea}</p>}
+                        <div>
+                          <p className="text-[11px] font-semibold text-red-600">불가능한 사항</p>
+                          <div className="mt-1 flex flex-wrap gap-1">{unavailableTags.length ? unavailableTags.map((tag) => <Badge key={tag} variant="outline" className="border-red-200 bg-red-50 text-[10px] text-red-700">{tag}</Badge>) : <span className="text-xs text-muted-foreground">등록 없음</span>}</div>
                         </div>
                       </div>
-                      {availableTags.length > 0 && (
-                        <div className="mt-2">
-                          <p className="text-[11px] font-semibold text-emerald-700">활동 가능 조건·상담 체크항목</p>
-                          <div className="mt-1 flex flex-wrap gap-1">{availableTags.map((tag) => <Badge key={tag} className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">{tag}</Badge>)}</div>
-                        </div>
-                      )}
-                      {previewNotes && (
-                        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-950">
-                          <p className="font-semibold">특이사항</p>
-                          <p className="mt-1 whitespace-pre-wrap break-words">{previewNotes}</p>
-                        </div>
-                      )}
-                      {additionalInfoTags.length > 0 && (
-                        <div className="mt-2">
-                          <p className="text-[11px] font-semibold text-sky-700">추가정보</p>
-                          <div className="mt-1 flex flex-wrap gap-1">{additionalInfoTags.map((tag) => <Badge key={tag} variant="outline" className="border-sky-200 bg-sky-50 text-[10px] text-sky-700">{tag}</Badge>)}</div>
-                        </div>
-                      )}
-                      {unavailableTags.length > 0 && (
-                        <div className="mt-2">
-                          <p className="text-[11px] font-semibold text-red-600">거부사항</p>
-                          <div className="mt-1 flex flex-wrap gap-1">{unavailableTags.map((tag) => <Badge key={tag} variant="outline" className="max-w-full whitespace-normal break-words border-red-200 bg-red-50 text-[10px] text-red-700">{tag}</Badge>)}</div>
-                        </div>
-                      )}
+                      <p className="mt-2 line-clamp-2 text-[11px] text-muted-foreground"><strong>특이사항:</strong> {worker.notes || "등록 없음"}</p>
                       {score && <Progress value={(score.score / 90) * 100} className="mt-2 h-2" />}
                     </button>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -880,6 +944,30 @@ const Matching = () => {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!workerDetail} onOpenChange={(open) => !open && setWorkerDetail(null)}>
+        <DialogContent className="max-h-[90vh] w-[95vw] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{workerDetail?.name || "활동지원사"} 상세정보</DialogTitle>
+          </DialogHeader>
+          {workerDetail && <div className="space-y-4">
+            <div className="grid gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <p><span className="text-muted-foreground">상태</span><br /><span className="font-medium">{getWorkerStatusBadges(workerDetail).map((badge) => badge.label).join(" · ") || workerDetail.contractStatus}</span></p>
+              <p><span className="text-muted-foreground">성별 / 나이</span><br /><span className="font-medium">{workerDetail.gender || "미등록"} · {workerDetail.age ? `${workerDetail.age}세` : "나이 미등록"}</span></p>
+              <p><span className="text-muted-foreground">연락처</span><br /><span className="font-medium">{workerDetail.phone || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">근무 시작일</span><br /><span className="font-medium">{workerDetail.serviceStartDate || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">거주 / 희망지역</span><br /><span className="font-medium">{[workerDetail.residenceArea, workerDetail.preferredArea].filter(Boolean).join(" / ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">담당 이용자</span><br /><span className="font-medium">{workerDetail.assignedUserNames?.filter(Boolean).join(", ") || "없음"}</span></p>
+              <p className="sm:col-span-2 lg:col-span-3"><span className="text-muted-foreground">주소</span><br /><span className="font-medium">{workerDetail.address || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">경력</span><br /><span className="font-medium">{workerDetail.experience || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">지원 가능 종류</span><br /><span className="font-medium">{workerDetail.supportTypes?.join(", ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">보유 자격증</span><br /><span className="font-medium">{workerDetail.certificates?.join(", ") || "미등록"}</span></p>
+              <p><span className="text-muted-foreground">운전 / 동물 알레르기</span><br /><span className="font-medium">운전 {workerDetail.canDrive ? "가능" : "미등록"} · 동물 알레르기 {workerDetail.animalAllergy ? "있음" : "없음"}</span></p>
+              <p className="sm:col-span-2 lg:col-span-3"><span className="text-muted-foreground">특이사항</span><br /><span className="whitespace-pre-wrap font-medium">{workerDetail.notes || "미등록"}</span></p>
+            </div>
+            {workerDetail.id && <div className="rounded-md border p-3"><WorkerScheduleOverview worker={workerDetail as Worker & { id: string }} users={users.filter((user): user is ServiceUser & { id: string } => Boolean(user.id))} /></div>}
+          </div>}
         </DialogContent>
       </Dialog>
     </div>

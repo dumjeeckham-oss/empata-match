@@ -1,23 +1,27 @@
+import { useState } from "react";
 import { useCollection } from "@/hooks/useFirestore";
-import { type ServiceUser, type Worker, type CounselingRecord, type TerminationDocument, type HandoverDocument } from "@/types";
+import { type ServiceUser, type Worker, type CounselingRecord, type TerminationDocument, type HandoverDocument, type SalaryChangeDocument } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { startOfWeek, endOfWeek, parseISO, isWithinInterval, format, eachMonthOfInterval, subMonths } from "date-fns";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { endOfMonth, startOfWeek, endOfWeek, parseISO, isWithinInterval, format, eachMonthOfInterval, subMonths } from "date-fns";
 import { matchUserWithWorkers } from "@/lib/matching";
-import { USERS_COLLECTION, WORKERS_COLLECTION, TERMINATIONS_COLLECTION, HANDOVERS_COLLECTION } from "@/lib/collectionNames";
+import { USERS_COLLECTION, WORKERS_COLLECTION, TERMINATIONS_COLLECTION, HANDOVERS_COLLECTION, SALARY_CHANGES_COLLECTION } from "@/lib/collectionNames";
 import { useNavigate } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { getPersonDetailPath, isWithinRecentMonths, parseDateValue } from "@/lib/dashboardStats";
-import { getWorkerOperationalStatus, getWorkerStatusBadges } from "@/lib/statusLifecycle";
+import { getUserStatusBadgeClass, getWorkerOperationalStatus } from "@/lib/statusLifecycle";
 import dongbaekCenterLogo from "@/assets/dongbaek-center-logo.png";
+import { DailyQuoteCard } from "@/features/healing/DailyQuoteCard";
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { data: usersRaw, loading } = useCollection<ServiceUser>(USERS_COLLECTION);
-  const { data: workersRaw } = useCollection<Worker>(WORKERS_COLLECTION);
-  const { data: recordsRaw } = useCollection<CounselingRecord>("counseling");
-  const { data: terminationsRaw } = useCollection<TerminationDocument>(TERMINATIONS_COLLECTION);
-  const { data: handoversRaw } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
+  const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
+  const { data: workersRaw, loading: workersLoading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
+  const { data: recordsRaw, loading: recordsLoading, error: recordsError } = useCollection<CounselingRecord>("counseling");
+  const { data: terminationsRaw, loading: terminationsLoading, error: terminationsError } = useCollection<TerminationDocument>(TERMINATIONS_COLLECTION);
+  const { data: handoversRaw, loading: handoversLoading, error: handoversError } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
+  const { data: salaryChangesRaw, loading: salaryChangesLoading, error: salaryChangesError } = useCollection<SalaryChangeDocument>(SALARY_CHANGES_COLLECTION);
 
   // 4-1. useCollection 결과 즉시 정규화
   const users = usersRaw || [];
@@ -25,14 +29,21 @@ const Dashboard = () => {
   const records = recordsRaw || [];
   const terminations = terminationsRaw || [];
   const handovers = handoversRaw || [];
+  const salaryChanges = salaryChangesRaw || [];
+  const [summaryModal, setSummaryModal] = useState<{ title: string; names: string[] } | null>(null);
 
   // 4-2. 로딩 가드 — 파생 계산 전에 반드시 차단
+  const loading = usersLoading || workersLoading || recordsLoading || terminationsLoading || handoversLoading || salaryChangesLoading;
+  const error = usersError || workersError || recordsError || terminationsError || handoversError || salaryChangesError;
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[300px]">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
       </div>
     );
+  }
+  if (error) {
+    return <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-destructive">대시보드 데이터를 불러오지 못했습니다. 연결 상태와 권한을 확인해 주세요.</div>;
   }
 
   // ── 이 지점부터 users/workers는 []이거나 정상 데이터 ──
@@ -86,14 +97,34 @@ const Dashboard = () => {
 
   const monthlyStats = last6Months.map(month => {
     const monthStr = format(month, 'yyyy-MM');
-    const termCount = terminations.filter(d => d.date?.startsWith(monthStr)).length;
-    const handCount = handovers.filter(d => d.handoverDate?.startsWith(monthStr)).length;
+    const monthEnd = format(endOfMonth(month), 'yyyy-MM-dd');
+    const activeAtMonthEnd = users.filter((user) => {
+      const contractPeriods = user.contractHistory?.length
+        ? user.contractHistory
+        : [{ startDate: user.serviceStartDate, endDate: user.resignationDate || null, status: user.contractStatus }];
+      return contractPeriods.some((period) => {
+        const startDate = String(period.startDate || "").slice(0, 10);
+        const endDate = String(period.endDate || "").slice(0, 10);
+        return period.status === "서비스중" && Boolean(startDate) && startDate <= monthEnd && (!endDate || endDate > monthEnd);
+      });
+    }).length;
+    const monthTerminations = terminations.filter(d => d.date?.startsWith(monthStr));
+    const uniqueTerminations = [...new Map(monthTerminations.map((document) => [document.userId || document.userName, document])).values()];
+    const terminatedNames = uniqueTerminations.map((document) => document.userName).filter(Boolean);
+    const handoverNames = handovers.filter(d => d.handoverDate?.startsWith(monthStr)).map(d => d.userName).filter(Boolean);
+    const termCount = uniqueTerminations.length;
+    const handCount = handoverNames.length;
+    const salaryChangeCount = salaryChanges.filter((document) => document.effectiveDate?.startsWith(monthStr)).length;
     return {
       name: format(month, 'M월'),
       month: monthStr,
+      서비스중: activeAtMonthEnd,
+      계약해지: termCount,
       종결: termCount,
       인계: handCount,
-      합계: termCount + handCount
+      급여변경: salaryChangeCount,
+      terminatedNames,
+      handoverNames,
     };
   });
 
@@ -101,7 +132,9 @@ const Dashboard = () => {
     month: stat.name,
     terminated: stat.종결,
     handover: stat.인계,
-    total: stat.합계
+    salaryChanges: stat.급여변경,
+    terminatedNames: stat.terminatedNames,
+    handoverNames: stat.handoverNames,
   }));
 
   return (
@@ -115,6 +148,8 @@ const Dashboard = () => {
           <p className="text-sm font-medium text-primary sm:text-base">오늘도 행복한 하루를~</p>
         </div>
       </div>
+
+      <DailyQuoteCard />
       
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="stat-card border-l-4 border-l-primary cursor-pointer hover:bg-muted/50 transition-colors" onClick={() => navigate("/users?status=서비스중")}>
@@ -145,7 +180,7 @@ const Dashboard = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">📊 월별 행정 현황 (종결/인계)</CardTitle>
+          <CardTitle className="text-lg flex items-center gap-2">📊 월별 행정 현황 (서비스중/계약해지)</CardTitle>
         </CardHeader>
         <CardContent className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -158,8 +193,8 @@ const Dashboard = () => {
                   cursor={{ fill: '#f1f5f9' }}
                 />
                 <Legend />
-                <Bar dataKey="종결" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="인계" fill="hsl(var(--info))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="서비스중" name="서비스중 이용자(월말)" fill="#16a34a" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="계약해지" name="계약해지 인원(당월)" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -177,16 +212,16 @@ const Dashboard = () => {
                   <th className="text-left py-2 px-3 font-semibold">월</th>
                   <th className="text-center py-2 px-3 font-semibold">종결 인원</th>
                   <th className="text-center py-2 px-3 font-semibold">인계인수 건수</th>
-                  <th className="text-center py-2 px-3 font-semibold">합계</th>
+                  <th className="text-center py-2 px-3 font-semibold">급여변경 건수</th>
                 </tr>
               </thead>
               <tbody>
                 {monthlyStatsTable.map((stat, idx) => (
                   <tr key={idx} className="border-b hover:bg-muted/50">
                     <td className="py-2 px-3 font-medium">{stat.month}</td>
-                    <td className="text-center py-2 px-3">{stat.terminated}</td>
-                    <td className="text-center py-2 px-3">{stat.handover}</td>
-                    <td className="text-center py-2 px-3 font-semibold">{stat.total}</td>
+                    <td className="text-center py-2 px-3"><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline disabled:text-foreground disabled:no-underline" disabled={!stat.terminated} onClick={() => setSummaryModal({ title: `${stat.month} 종결 이용자`, names: stat.terminatedNames })}>{stat.terminated}</button></td>
+                    <td className="text-center py-2 px-3"><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline disabled:text-foreground disabled:no-underline" disabled={!stat.handover} onClick={() => setSummaryModal({ title: `${stat.month} 인계인수 이용자`, names: stat.handoverNames })}>{stat.handover}</button></td>
+                    <td className="text-center py-2 px-3 font-semibold">{stat.salaryChanges}</td>
                   </tr>
                 ))}
               </tbody>
@@ -219,7 +254,7 @@ const Dashboard = () => {
                       <span className="ml-2 text-xs text-muted-foreground">{u.gender} · {u.disabilityType}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="text-xs">{u.contractStatus}</Badge>
+                      <Badge className={`text-xs ${getUserStatusBadgeClass(u.contractStatus)}`}>{u.contractStatus}</Badge>
                       <span className="text-[10px] text-muted-foreground">{u.receiptDate || ""}</span>
                       <span className="text-xs font-medium text-primary">상세보기 →</span>
                     </div>
@@ -253,7 +288,12 @@ const Dashboard = () => {
                       <span className="ml-2 text-xs text-muted-foreground">{w.gender} · {w.experience}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {getWorkerStatusBadges(w).map((badge) => <Badge key={badge.label} className={badge.className}>{badge.label}</Badge>)}
+                      {(() => {
+                        const status = getWorkerOperationalStatus(w);
+                        const isServing = status === "서비스 제공중";
+                        const isWaiting = status === "대기";
+                        return <Badge className={`text-xs ${isServing ? "bg-emerald-600 text-white hover:bg-emerald-600" : isWaiting ? "bg-orange-500 text-white hover:bg-orange-500" : "bg-slate-500 text-white hover:bg-slate-500"}`}>{isServing ? "서비스중" : isWaiting ? "대기" : status}</Badge>;
+                      })()}
                       <span className="text-[10px] text-muted-foreground">{w.receiptDate || ""}</span>
                       <span className="text-xs font-medium text-primary">상세보기 →</span>
                     </div>
@@ -344,7 +384,7 @@ const Dashboard = () => {
               {records.slice(0, 10).map((r) => (
                 <div key={r.id} className="py-3">
                   <div className="flex justify-between items-start mb-1">
-                    <span className="font-medium text-sm">{r.targetName} <Badge variant="secondary" className="ml-1 font-normal text-[10px]">{r.targetType}</Badge></span>
+                    <button type="button" className="font-medium text-sm text-left text-primary hover:underline" onClick={() => r.targetId && navigate(getPersonDetailPath(r.targetType === "이용자" ? "user" : "worker", r.targetId))} disabled={!r.targetId} aria-label={`${r.targetName} 상세정보 보기`}>{r.targetName} <Badge variant="secondary" className="ml-1 font-normal text-[10px]">{r.targetType}</Badge></button>
                     <span className="text-[11px] text-muted-foreground">{r.date}</span>
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{r.content}</p>
@@ -354,6 +394,13 @@ const Dashboard = () => {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!summaryModal} onOpenChange={(open) => !open && setSummaryModal(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{summaryModal?.title || "현황 상세"}</DialogTitle></DialogHeader>
+          {summaryModal?.names.length ? <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">{summaryModal.names.map((name, index) => <li key={`${name}-${index}`} className="rounded-md bg-muted/50 px-3 py-2">{name}</li>)}</ul> : <p className="text-sm text-muted-foreground">해당 월의 명단이 없습니다.</p>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

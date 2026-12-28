@@ -13,8 +13,20 @@ export default defineConfig(({ mode }) => ({
     hmr: {
       overlay: false,
     },
+    proxy: {
+      "/kpi-api": {
+        target: "https://dongbaek-kpi-supervision-staging.dong100center.workers.dev",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/kpi-api/, ""),
+      },
+    },
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  build: {
+    // The gzip-size report is diagnostic only and was exhausting the Windows build process
+    // after chunk rendering. Bundle output itself is unchanged by disabling this report.
+    reportCompressedSize: false,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
