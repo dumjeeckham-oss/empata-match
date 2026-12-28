@@ -12,7 +12,7 @@ export function validateSlotAssignment(slot: number, formId: string, slots: { sl
 }
 
 export function requiredQuestionIds(fields: EventFormField[]) {
-  return fields.filter((field) => field.visible && !["notice", "divider"].includes(field.type)
+  return fields.filter((field) => field.visible && !["notice", "divider", "image"].includes(field.type)
     && (field.required || (field.type === "consent" && field.consentRequired))).map((field) => field.id);
 }
 
@@ -20,7 +20,7 @@ export function answeredQuestionIds(fields: EventFormField[], answers: Parameter
   const errors = validateEventFormAnswers(fields, answers);
   return fields.filter((field) => {
     const value = answers[field.id];
-    if (!field.visible || ["notice", "divider"].includes(field.type) || errors[field.id] || value == null) return false;
+    if (!field.visible || ["notice", "divider", "image"].includes(field.type) || errors[field.id] || value == null) return false;
     if (typeof value === "string") return Boolean(value.trim());
     if (typeof value === "object") {
       if ("optionIds" in value) return value.optionIds.length > 0 || value.otherSelected === true;

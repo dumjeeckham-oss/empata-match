@@ -136,7 +136,7 @@ service cloud.firestore {
         && (request.resource.data.status != 'resetting' || admin())
         && (!exists(/databases/$(database)/documents/eventFormPublic/$(tokenHash)) || resource.data.status != 'resetting' || resettingByMe(resource.data.formId))
         && request.resource.data.keys().hasOnly([
-          'formId', 'title', 'description', 'eventDateTime', 'location', 'poster',
+          'formId', 'title', 'description', 'eventDateTime', 'location', 'poster', 'banner',
           'activeRoundId', 'activeVersionId', 'fields', 'fieldIds', 'publicAssetIds',
           'publicImageBytes', 'requiredQuestionIds',
           'applicationStartAt', 'applicationEndAt', 'status', 'completionMessage',

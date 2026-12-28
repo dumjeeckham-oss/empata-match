@@ -3,7 +3,7 @@ import { normalizeDuplicateValue, sanitizeSpreadsheetCell, sortEventFormFields }
 
 export type EventFormPresentation = Pick<
   EventFormSlot,
-  "title" | "description" | "eventDateTime" | "location" | "poster" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount"
+  "title" | "description" | "eventDateTime" | "location" | "poster" | "banner" | "completionMessage" | "applicationStartAt" | "applicationEndAt" | "expectedTargetCount" | "surveyAudience" | "surveyIdentityFieldId"
 >;
 
 export function resolveEventFormPresentation(
@@ -18,6 +18,7 @@ export function resolveEventFormPresentation(
     eventDateTime: form.eventDateTime,
     location: form.location,
     poster: form.poster,
+    banner: form.banner,
     completionMessage: form.completionMessage,
     applicationStartAt: form.applicationStartAt,
     applicationEndAt: form.applicationEndAt,
@@ -53,7 +54,9 @@ export function eventFormAnswerText(field: EventFormField, value: unknown): stri
   const record = typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   if (field.type === "address") {
     if (!record) return "";
-    return String(record.displayAddress || [record.roadAddress, record.detailAddress].filter(Boolean).join(" "));
+    const display = String(record.displayAddress || [record.roadAddress, record.detailAddress].filter(Boolean).join(" "));
+    const zonecode = String(record.zonecode || "").trim();
+    return zonecode ? `[${zonecode}] ${display}` : display;
   }
   if (field.type === "consent") return record?.agreed === true ? "동의" : "미동의";
   if (["singleChoice", "multipleChoice", "dropdown", "attendance"].includes(field.type)) {
@@ -99,6 +102,7 @@ export function buildEventFormExportRows(fields: EventFormField[], submissions: 
       const value = submission.answers[field.id];
       const address = value && typeof value === "object" && !Array.isArray(value) ? value as unknown as Record<string, unknown> : {};
       return [
+        [`${field.title} - 우편번호`, sanitizeSpreadsheetCell(address.zonecode || "")],
         [`${field.title} - 도로명주소`, sanitizeSpreadsheetCell(address.roadAddress || "")],
         [`${field.title} - 상세주소`, sanitizeSpreadsheetCell(address.detailAddress || "")],
       ];
@@ -111,7 +115,7 @@ export function buildEventFormExportHeaders(fields: EventFormField[]): string[] 
   return [
     "제출 순번",
     "제출 시각",
-    ...fields.flatMap((field) => field.type === "address" ? [`${field.title} - 도로명주소`, `${field.title} - 상세주소`] : [field.title]),
+    ...fields.flatMap((field) => field.type === "address" ? [`${field.title} - 우편번호`, `${field.title} - 도로명주소`, `${field.title} - 상세주소`] : [field.title]),
     "중복 경고",
     "관리자 메모",
     "응답 상태",

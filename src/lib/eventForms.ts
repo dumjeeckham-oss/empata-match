@@ -29,7 +29,8 @@ export const EVENT_FORM_FIELD_LABELS: Record<EventFormFieldType, string> = {
   attendance: "참석 여부",
   address: "도로명주소",
   consent: "개인정보 동의",
-  notice: "안내문",
+  notice: "내용 블록",
+  image: "이미지 삽입",
   divider: "구분선",
 };
 
@@ -93,14 +94,14 @@ export function decodeEventFormAnswers(value: unknown): { answers: EventFormAnsw
   }
 }
 
-export function collectEventFormImages(fields: EventFormField[], poster?: EventFormImageRef | null): EventFormImageRef[] {
-  const refs = [poster || undefined, ...fields.flatMap((field) => [field.image, ...(field.options || []).map((option) => option.image)])]
+export function collectEventFormImages(fields: EventFormField[], poster?: EventFormImageRef | null, banner?: EventFormImageRef | null): EventFormImageRef[] {
+  const refs = [poster || undefined, banner || undefined, ...fields.flatMap((field) => [field.image, ...(field.options || []).map((option) => option.image)])]
     .filter((image): image is EventFormImageRef => Boolean(image?.assetId));
   return [...new Map(refs.map((image) => [image.assetId, image])).values()];
 }
 
-export function getEventFormUsage(fields: EventFormField[], poster?: EventFormImageRef | null, expectedResponses = 0) {
-  const images = collectEventFormImages(fields, poster);
+export function getEventFormUsage(fields: EventFormField[], poster?: EventFormImageRef | null, expectedResponses = 0, banner?: EventFormImageRef | null) {
+  const images = collectEventFormImages(fields, poster, banner);
   const publicImageBytes = images.reduce((sum, image) => sum + Number(image.encodedBytes || 0), 0);
   return {
     fieldCount: fields.length,
@@ -111,8 +112,8 @@ export function getEventFormUsage(fields: EventFormField[], poster?: EventFormIm
   };
 }
 
-export function validateEventFormImageLimits(fields: EventFormField[], poster?: EventFormImageRef | null): string[] {
-  const images = collectEventFormImages(fields, poster);
+export function validateEventFormImageLimits(fields: EventFormField[], poster?: EventFormImageRef | null, banner?: EventFormImageRef | null): string[] {
+  const images = collectEventFormImages(fields, poster, banner);
   const total = images.reduce((sum, image) => sum + Number(image.encodedBytes || 0), 0);
   const issues: string[] = [];
   if (images.length > EVENT_FORM_MAX_IMAGES) issues.push(`공개 버전 이미지는 최대 ${EVENT_FORM_MAX_IMAGES}개까지 사용할 수 있습니다.`);
@@ -135,7 +136,8 @@ export function validateEventFormForPublishing(fields: EventFormField[]): string
     issues.push("응답을 받을 수 있는 표시 문항을 한 개 이상 추가해주세요.");
   }
   for (const field of visible) {
-    if (!field.title.trim() && field.type !== "divider") issues.push("제목이 없는 문항이 있습니다.");
+    if (!field.title.trim() && !["divider", "image"].includes(field.type)) issues.push("제목이 없는 문항이 있습니다.");
+    if (field.type === "image" && field.visible && !field.image?.assetId) issues.push("이미지 삽입 문항에 이미지를 등록해주세요.");
     if (CHOICE_TYPES.has(field.type)) {
       const enabled = (field.options || []).filter((option) => option.enabled);
       if (enabled.length < 1) issues.push(`'${field.title || "객관식"}' 문항에 사용 가능한 선택지를 추가해주세요.`);
