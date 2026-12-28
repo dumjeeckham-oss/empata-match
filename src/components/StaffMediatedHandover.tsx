@@ -4,7 +4,7 @@ import { Timestamp } from "@/lib/firebase";
 import { HANDOVER_STAFF_COLLECTION } from "@/lib/collectionNames";
 import { mergeHandoverStaff, type HandoverStaff } from "@/lib/handoverStaff";
 import { saveStaffIntake, saveStaffRelease } from "@/lib/staffHandoverApi";
-import { isWorkerRetired } from "@/lib/statusLifecycle";
+import { canWorkerReceiveMatching, getWorkerOperationalStatus, isWorkerRetired } from "@/lib/statusLifecycle";
 import { HandoverStaffDirectory } from "@/components/HandoverStaffDirectory";
 import { SearchableNameSelect } from "@/components/SearchableNameSelect";
 import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
@@ -95,7 +95,7 @@ export function StaffMediatedHandover({ users, workers, docs, matchingLogs, data
       <div><Label>종료할 전임 활동지원사 *</Label><SearchableNameSelect label="종료할 전임 활동지원사" value={workerId} onValueChange={setWorkerId} options={workers.filter((worker) => assignedIds.includes(worker.id)).map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} /></div>
     </div> : <div className="grid gap-3 md:grid-cols-2">
       <div><Label>전담인력 인수 후 대기 기록 *</Label><SearchableNameSelect label="인계 대기 기록" value={pendingId} onValueChange={selectPending} options={pending.map((item) => ({ id: item.id, name: item.userName, detail: `${item.userPhone || "연락처 없음"} · ${item.prevWorkerName || "전임 미등록"} → ${item.staffName || "전담인력"} · ${item.takeoverDate}` }))} /></div>
-      <div><Label>후임 활동지원사 *</Label><SearchableNameSelect label="후임 활동지원사" value={workerId} onValueChange={setWorkerId} options={workers.filter((worker) => !isWorkerRetired(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: worker.phone || "연락처 없음" }))} /></div>
+      <div><Label>후임 활동지원사 *</Label><SearchableNameSelect label="후임 활동지원사" value={workerId} onValueChange={setWorkerId} options={workers.filter((worker) => canWorkerReceiveMatching(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"} · ${getWorkerOperationalStatus(worker)}` }))} /></div>
     </div>}
     <div className="grid gap-3 md:grid-cols-3"><div><Label>{mode === "intake" ? "인수할 전담인력" : "후임에게 인계할 전담인력"} *</Label><SearchableNameSelect label="전담인력" value={staffId} onValueChange={setStaffId} options={selectableStaff.map((person) => ({ id: person.id, name: person.name, detail: `${person.role}${person.active ? "" : " · 비활성"}${selectableStaff.filter((item) => item.name === person.name).length > 1 ? ` · ${person.id.slice(-4)}` : ""}` }))} /></div><div><Label>{mode === "intake" ? "전임 서비스 종료일" : "전담인력 인계일"} *</Label><Input aria-label={mode === "intake" ? "전임 서비스 종료일" : "전담인력 인계일"} type="date" max={todayLocal()} value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} /></div><div><Label>{mode === "intake" ? "전담인력 인수일" : "후임 서비스 시작일"} *</Label><Input aria-label={mode === "intake" ? "전담인력 인수일" : "후임 서비스 시작일"} type="date" max={todayLocal()} value={takeoverDate} onChange={(e) => setTakeoverDate(e.target.value)} /></div></div>
     {!historicalOnly && mode === "release" && selectedPending && <div className="space-y-2"><Label>후임 지원사의 실제 서비스 시간</Label><p className="text-xs text-muted-foreground">이전 시간표가 있으면 불러옵니다. 후임과 합의한 시간을 확인하고 수정해주세요.</p><WeeklySchedulePicker value={schedule} onChange={setSchedule} /></div>}

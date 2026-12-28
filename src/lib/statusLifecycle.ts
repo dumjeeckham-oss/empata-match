@@ -60,6 +60,13 @@ export function isWorkerRetired(worker: Worker, asOf: Date | string = new Date()
   return getWorkerOperationalStatus(worker, asOf) === "퇴사";
 }
 
+/** Current employed/waiting states can receive a new matching even when legacy retirement dates remain. */
+export function canWorkerReceiveMatching(worker: Worker, asOf: Date | string = new Date()): boolean {
+  const status = clean(worker.contractStatus).replace(/\s+/g, "");
+  if (["근무중", "재직중", "서비스중", "대기", "신규대기"].includes(status)) return true;
+  return !isWorkerRetired(worker, asOf);
+}
+
 export function isWorkerWaitingForMatch(worker: Worker, asOf: Date | string = new Date()): boolean {
   if (worker.employedElsewhere === true) return false;
   return getWorkerOperationalStatus(worker, asOf) === "대기";

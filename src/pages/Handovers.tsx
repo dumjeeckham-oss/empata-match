@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCollection } from "@/hooks/useFirestore";
-import { isWorkerRetired } from "@/lib/statusLifecycle";
+import { canWorkerReceiveMatching, getWorkerOperationalStatus } from "@/lib/statusLifecycle";
 import { type ServiceUser, type Worker, type HandoverDocument, type MatchingHistoryRecord, VOUCHER_HOURS } from "@/types";
 import { HANDOVERS_COLLECTION, HANDOVER_STAFF_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION, MATCHING_HISTORY_COLLECTION } from "@/lib/collectionNames";
 import { Button } from "@/components/ui/button";
@@ -236,7 +236,7 @@ export default function Handovers() {
         alert("❌ 저장 불가: 인계 사유는 필수입니다.");
         return;
       }
-      if (!historyOnly && nextWorker && isWorkerRetired(nextWorker)) {
+      if (!historyOnly && nextWorker && !canWorkerReceiveMatching(nextWorker)) {
         alert("현재 인계에는 퇴사한 활동지원사를 배정할 수 없습니다. 과거 서류 작성이라면 과거 기록 보완을 선택해주세요.");
         return;
       }
@@ -773,7 +773,7 @@ export default function Handovers() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); setDateLookupEnabled(event.target.checked); manualHistoricalWorker.current = false; if (event.target.checked) { setSelectedPrevWorkerId(""); setPrevSearchEditing(true); setHandoverPersonName(""); } if (!event.target.checked && nextWorker && isWorkerRetired(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
+          <label className="flex items-start gap-2 rounded-md border bg-amber-50 p-3 text-sm"><input type="checkbox" checked={historyOnly} disabled={Boolean(editingId)} onChange={(event) => { setHistoryOnly(event.target.checked); setDateLookupEnabled(event.target.checked); manualHistoricalWorker.current = false; if (event.target.checked) { setSelectedPrevWorkerId(""); setPrevSearchEditing(true); setHandoverPersonName(""); } if (!event.target.checked && nextWorker && !canWorkerReceiveMatching(nextWorker)) { setNextWorkerId(""); setTakeoverPersonName(""); } }} /><span><strong>과거 인계인수서 기록 보완</strong><br />서류만 저장하며 현재 담당 배정과 근무 상태는 변경하지 않습니다. 퇴사한 활동지원사도 선택할 수 있습니다.</span></label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label>이용자(수급자) 선택 *</Label>
@@ -785,7 +785,7 @@ export default function Handovers() {
             <div>
               <Label>후임(인수자) 활동지원사 선택 *</Label>
               <div className="mt-1">
-                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || !isWorkerRetired(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"}${isWorkerRetired(worker) ? " · 퇴사" : ""}` }))} />
+                <SearchableNameSelect label="인계인수서 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || canWorkerReceiveMatching(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"} · ${getWorkerOperationalStatus(worker)}` }))} />
               </div>
             </div>
           </div>

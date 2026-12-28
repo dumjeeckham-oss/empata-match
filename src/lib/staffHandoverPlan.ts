@@ -1,7 +1,7 @@
 import type { DocumentMatchingHistoryEntry, HandoverDocument, ServiceUser, WeeklySchedule, Worker } from "@/types";
 import type { HandoverStaff } from "@/lib/handoverStaff";
 import { getMissingAssignmentScheduleIds, findAssignmentScheduleConflict, hasServiceSchedule } from "@/lib/serviceSchedule";
-import { isWorkerRetired } from "@/lib/statusLifecycle";
+import { canWorkerReceiveMatching } from "@/lib/statusLifecycle";
 
 type UserWithId = ServiceUser & { id: string };
 type WorkerWithId = Worker & { id: string };
@@ -52,7 +52,7 @@ export function planStaffIntake(input: { user: UserWithId; worker: WorkerWithId;
   const schedules = { ...(user.assignmentSchedules || {}) }; delete schedules[worker.id];
   const userPatch: Partial<ServiceUser> = { assignedHelperIds: remaining, assigned_workers: remaining, assignedHelperNames: indexes.map(({ index }) => user.assignedHelperNames?.[index] || ""), assignedHelperPhones: indexes.map(({ index }) => user.assignedHelperPhones?.[index] || ""), assignmentSchedules: schedules, matchingHistory: history, contractStatus: remaining.length ? "서비스중" : "대기" };
   const remainingWorkerUsers = ids(worker.assignedUserIds).filter((id) => id !== user.id);
-  const workerPatch: Partial<Worker> = isWorkerRetired(worker) ? {} : { contractStatus: remainingWorkerUsers.length ? "근무중" : "대기", waitingForMatch: remainingWorkerUsers.length === 0 };
+  const workerPatch: Partial<Worker> = canWorkerReceiveMatching(worker) ? { contractStatus: remainingWorkerUsers.length ? "근무중" : "대기", waitingForMatch: remainingWorkerUsers.length === 0 } : {};
   const doc: Omit<HandoverDocument, "id"> = { ...baseDocument(user, input.reason, input.tasks, input.notes), handoverPersonName: worker.name || "", handoverDate: endDate, takeoverPersonName: label(staff), takeoverDate: receivedDate, prevWorkerId: worker.id, prevWorkerName: worker.name || "", prevWorkerPhone: worker.phone || "", handoverKind: "staff_intake", staffStage: "pending", staffId: staff.id, staffName: staff.name, staffRole: staff.role, pendingServiceSchedule: schedule };
   return { previousIds, userPatch, workerPatch, doc, start, schedule };
 }
@@ -64,7 +64,7 @@ export function planStaffRelease(input: { user: UserWithId; worker: WorkerWithId
   assertDate(handoverDate, today); assertDate(startDate, today);
   if (handoverDate < pending.takeoverDate || startDate < handoverDate) throw new Error("후임 인계일은 전담인력 인수일 이후, 서비스 시작일은 후임 인계일 이후여야 합니다.");
   if (!input.reason.trim()) throw new Error("인계 사유를 입력해주세요.");
-  if (isWorkerRetired(worker)) throw new Error("퇴사한 활동지원사는 재입사 처리를 먼저 해주세요.");
+  if (!canWorkerReceiveMatching(worker)) throw new Error("퇴사한 활동지원사는 재입사 처리를 먼저 해주세요.");
   const previousIds = ids(user.assignedHelperIds);
   if (previousIds.includes(worker.id) || ids(worker.assignedUserIds).includes(user.id)) throw new Error("이미 배정된 이용자와 활동지원사입니다. 현재 매칭을 확인해주세요.");
   const history = [...(user.matchingHistory || [])];
@@ -74,7 +74,7 @@ export function planStaffRelease(input: { user: UserWithId; worker: WorkerWithId
   if (getMissingAssignmentScheduleIds(nextIds, schedules).length || findAssignmentScheduleConflict(nextIds, schedules)) throw new Error("1:다 매칭의 서비스 시간이 없거나 겹칩니다. 이용자별 시간을 확인해주세요.");
   history.push({ id: `handover-${worker.id}-${startDate}`, workerId: worker.id, workerName: worker.name || "", workerPhone: worker.phone || "", serviceStartDate: startDate, serviceEndDate: null, reason: "인계", reasonDetail: input.reason.trim(), serviceSchedule: input.schedule, updatedAt: new Date().toISOString() });
   const userPatch: Partial<ServiceUser> = { assignedHelperIds: nextIds, assigned_workers: nextIds, assignedHelperNames: [...previousIds.map((_, index) => user.assignedHelperNames?.[index] || ""), worker.name || ""], assignedHelperPhones: [...previousIds.map((_, index) => user.assignedHelperPhones?.[index] || ""), worker.phone || ""], assignmentSchedules: schedules, matchingHistory: history, contractStatus: "서비스중" };
-  const workerPatch: Partial<Worker> = { contractStatus: "근무중", waitingForMatch: false, serviceEndDate: null, ...(!worker.serviceStartDate ? { serviceStartDate: startDate } : {}) };
+  const workerPatch: Partial<Worker> = { contractStatus: "근무중", waitingForMatch: false, serviceEndDate: null, retirementDate: "", resignationDate: "", ...(!worker.serviceStartDate ? { serviceStartDate: startDate } : {}) };
   const doc: Omit<HandoverDocument, "id"> = { ...baseDocument(user, input.reason, input.tasks, input.notes), handoverPersonName: label(staff), handoverDate, takeoverPersonName: worker.name || "", takeoverDate: startDate, nextWorkerId: worker.id, nextWorkerName: worker.name || "", nextWorkerPhone: worker.phone || "", handoverKind: "staff_to_worker", staffId: staff.id, staffName: staff.name, staffRole: staff.role, linkedHandoverId: pending.id };
   return { previousIds, userPatch, workerPatch, doc };
 }
