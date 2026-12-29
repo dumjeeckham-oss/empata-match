@@ -37,7 +37,7 @@ const navGroups: NavGroup[] = [
   { id: "management", label: "관리", icon: "👥", items: [
     { path: "/users", label: "이용자 관리", icon: "👤" },
     { path: "/workers", label: "활동지원사 관리", icon: "🤝" },
-    { path: "/attendance-management", label: "활동지원사 근무관리", icon: "⏱️" },
+    { path: "/attendance-management", label: "장애인 지역사회 자립지원", icon: "⏱️" },
     { path: "/matching", label: "활동지원사 검색·비교", icon: "🔗" },
     { path: "/substitute-search", label: "대체 지원사 검색", icon: "🔎" },
   ] },

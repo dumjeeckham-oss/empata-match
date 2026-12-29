@@ -34,7 +34,11 @@ export default function AttendanceManagementComplete() {
   const [totals, setTotals] = useState<Totals>(empty);
   const [message, setMessage] = useState("");
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
-  const filtered = useMemo(() => workers.filter(w => `${w.name || ""} ${w.phone || ""} ${w.email || ""}`.toLowerCase().includes(query.toLowerCase())), [workers, query]);
+  const approvedWorkers = useMemo(() => workers.filter(w => {
+    const status = statuses[w.id];
+    return status?.worker?.active === 1 && status.worker.attendance_enabled === 1 && Boolean(status.worker.firebase_uid);
+  }), [workers, statuses]);
+  const filtered = useMemo(() => approvedWorkers.filter(w => `${w.name || ""} ${w.phone || ""} ${w.email || ""}`.toLowerCase().includes(query.toLowerCase())), [approvedWorkers, query]);
   useEffect(() => {
     if (!workers.length) return;
     void Promise.all(workers.map(async worker => {
