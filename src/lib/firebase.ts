@@ -1,14 +1,14 @@
 import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from "firebase/app";
 import { getFirestore, connectFirestoreEmulator, collection, doc, getDocs, getDoc, addDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, onSnapshot, Timestamp, type DocumentData, type QueryConstraint } from "firebase/firestore";
-import { getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged, type User } from "firebase/auth";
+import { getAuth, connectAuthEmulator, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, type User } from "firebase/auth";
 
 const productionFirebaseConfig = {
-  apiKey: "AIzaSyAAGBRs52B_pWvG9t6NOwR7mgPBNkB_LH4",
-  authDomain: "dong100-51735.firebaseapp.com",
-  projectId: "dong100-51735",
-  storageBucket: "dong100-51735.appspot.com",
-  messagingSenderId: "296812929766",
-  appId: "1:296812929766:web:27f889ead244d8b9e65127"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAAGBRs52_BpWvG9t6NOwR7mgPBNkB_LH4",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "dong100-51735.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "dong100-51735",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "dong100-51735.appspot.com",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "296812929766",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:296812929766:web:27f889ead244d8b9e65127"
 };
 
 // 개발 환경도 명시적으로 false를 지정하면 실제 Firebase 인증을 검증할 수 있다.
@@ -31,6 +31,17 @@ export const firebaseConfig: FirebaseOptions = usingFirebaseEmulators
  * 배포 환경(GitHub Pages/Vite)에서 환경변수 누락으로 Firebase 설정이 깨지는 문제를 방지하기 위해
  * Firebase Config를 100% 하드코딩하고, 앱 중복 초기화도 안전하게 방지합니다.
  */
+// Never initialize the production project on the attendance staging host.
+if (window.location.hostname === "dongbaek-attendance-admin-staging.pages.dev" ||
+    window.location.hostname.endsWith(".dongbaek-attendance-admin-staging.pages.dev")) {
+  if (usingFirebaseEmulators ||
+      firebaseConfig.projectId !== "dongbaek-attendance-test" ||
+      firebaseConfig.authDomain !== "dongbaek-attendance-test.firebaseapp.com" ||
+      firebaseConfig.apiKey !== "AIzaSyDQeHvSQ_kxW6T8DgSE9c1tLprC_xQubfQ" ||
+      firebaseConfig.appId !== "1:945428600433:web:7055d034ed506c5f27edd0") {
+    throw new Error("테스트 Firebase 설정이 일치하지 않아 초기화를 차단했습니다.");
+  }
+}
 export let app: FirebaseApp;
 try {
   app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -64,6 +75,6 @@ try {
 export {
   collection, doc, getDocs, getDoc, addDoc, updateDoc, deleteDoc, writeBatch,
   query, where, orderBy, onSnapshot, Timestamp,
-  signInWithEmailAndPassword, signOut, onAuthStateChanged,
+  signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged,
   type User, type DocumentData, type QueryConstraint
 };

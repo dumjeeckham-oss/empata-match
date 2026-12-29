@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { auth, signInWithPopup, GoogleAuthProvider } from "@/lib/firebase";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,14 +14,28 @@ const Login = () => {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const handleGoogleLogin = async () => {
+    setError("");
+    setLoading(true);
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (value) {
+      const code = value && typeof value === "object" && "code" in value ? String((value as { code?: unknown }).code) : "unknown";
+      const detail = value instanceof Error ? value.message : "Google 인증 요청에 실패했습니다.";
+      setError(`Google 로그인 실패 [${code}]: ${detail}`);
+    }
+    setLoading(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
       await login(email, password);
-    } catch {
-      setError("이메일 또는 비밀번호가 올바르지 않습니다.");
+    } catch (value) {
+      const code = value && typeof value === "object" && "code" in value ? String((value as { code?: unknown }).code) : "unknown";
+      const detail = value instanceof Error ? value.message : "인증 요청에 실패했습니다.";
+      setError(`로그인 실패 [${code}]: ${detail}`);
     }
     setLoading(false);
   };
@@ -46,6 +61,9 @@ const Login = () => {
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "로그인 중..." : "로그인"}
+            </Button>
+            <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => void handleGoogleLogin()}>
+              Google 계정으로 로그인
             </Button>
           </form>
         </CardContent>

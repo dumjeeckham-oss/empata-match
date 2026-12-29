@@ -28,6 +28,8 @@ const Dashboard = lazyWithRetry(() => import("@/pages/Dashboard"));
 const WorkBoard = lazyWithRetry(() => import("@/pages/WorkBoard"));
 const UserManagement = lazyWithRetry(() => import("@/pages/UserManagement"));
 const WorkerManagement = lazyWithRetry(() => import("@/pages/WorkerManagement"));
+const AttendanceManagement = lazyWithRetry(() => import("@/pages/AttendanceManagement"));
+const AttendanceSecurityCheck = lazyWithRetry(() => import("@/pages/AttendanceWorkerSecurityCheck"));
 const Matching = lazyWithRetry(() => import("@/pages/Matching"));
 const Counseling = lazyWithRetry(() => import("@/pages/Counseling"));
 const Terminations = lazyWithRetry(() => import("@/pages/Terminations"));
@@ -83,6 +85,8 @@ const AuthenticatedApp = () => {
             <Route path="/work-board" element={<ErrorBoundary><WorkBoard /></ErrorBoundary>} />
             <Route path="/users" element={<ErrorBoundary><UserManagement /></ErrorBoundary>} />
             <Route path="/workers" element={<ErrorBoundary><WorkerManagement /></ErrorBoundary>} />
+            <Route path="/attendance-management" element={<ErrorBoundary><AttendanceManagement /></ErrorBoundary>} />
+            <Route path="/attendance-security-check" element={<ErrorBoundary><AttendanceSecurityCheck /></ErrorBoundary>} />
             <Route path="/staff-management" element={<ErrorBoundary><StaffManagement /></ErrorBoundary>} />
             <Route path="/matching" element={<ErrorBoundary><Matching /></ErrorBoundary>} />
             <Route path="/substitute-search" element={<ErrorBoundary><SubstituteSearch /></ErrorBoundary>} />
