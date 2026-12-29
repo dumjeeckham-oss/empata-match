@@ -251,6 +251,8 @@ export interface CounselingRecord {
   /** 상담 결과 */
   result?: string;
   category: string;
+  /** 과거 대상자 상태·매칭기간과 무관하게 작성한 상담기록 */
+  isPastRecord?: boolean;
   createdAt?: unknown;
 }
 

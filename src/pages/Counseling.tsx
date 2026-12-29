@@ -50,7 +50,7 @@ const Counseling = () => {
   const { data: matchingHistoryRaw, loading: matchingHistoryLoading, error: matchingHistoryError } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
   const { user } = useAuth();
   const [loggedInCounselorName, setLoggedInCounselorName] = useState("");
-  const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), title: "", content: "", result: "", category: "일반상담" });
+  const [form, setForm] = useState({ targetType: "이용자" as "이용자" | "활동지원사", targetId: "", targetName: "", counselorName: "", date: new Date().toISOString().slice(0, 10), title: "", content: "", result: "", category: "일반상담", isPastRecord: false });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [isTargetLocked, setIsTargetLocked] = useState(false);
@@ -83,7 +83,9 @@ const Counseling = () => {
       matchingHistory,
     ),
   [form.date, matchingHistory, matchingHistoryError, matchingHistoryLoading, users, workers]);
-  const eligibleTargetIds = form.targetType === "이용자" ? datedTargetIds.userIds : datedTargetIds.workerIds;
+  const eligibleTargetIds = form.isPastRecord
+    ? (form.targetType === "이용자" ? users : workers).map((target) => target.id).filter((id): id is string => Boolean(id))
+    : form.targetType === "이용자" ? datedTargetIds.userIds : datedTargetIds.workerIds;
 
   // Termination form
   const [termForm, setTermForm] = useState({
@@ -122,7 +124,7 @@ const Counseling = () => {
   }, [loggedInCounselorName, staff, staffLoading]);
 
   useEffect(() => {
-    if (matchingHistoryLoading || matchingHistoryError || !form.targetId || eligibleTargetIds.includes(form.targetId)) return;
+    if (form.isPastRecord || matchingHistoryLoading || matchingHistoryError || !form.targetId || eligibleTargetIds.includes(form.targetId)) return;
     setForm((current) => current.targetId === form.targetId ? { ...current, targetId: "", targetName: "" } : current);
     setIsTargetLocked(false);
     setTargetSearch("");
@@ -141,11 +143,11 @@ const Counseling = () => {
       toast({ title: "상담직원 명단을 확인할 수 없습니다", description: "명단을 불러온 뒤 다시 저장해주세요.", variant: "destructive" });
       return;
     }
-    if (matchingHistoryLoading || matchingHistoryError) {
+    if (!form.isPastRecord && (matchingHistoryLoading || matchingHistoryError)) {
       toast({ title: "매칭 이력을 확인할 수 없습니다", description: "이력을 불러온 뒤 상담일과 대상을 확인해주세요.", variant: "destructive" });
       return;
     }
-    if (!eligibleTargetIds.includes(form.targetId)) {
+    if (!form.isPastRecord && !eligibleTargetIds.includes(form.targetId)) {
       toast({ title: "상담일 기준 담당 대상을 선택해주세요", description: "입력한 날짜에 매칭되어 있던 대상자만 선택할 수 있습니다.", variant: "destructive" });
       return;
     }
@@ -198,7 +200,8 @@ const Counseling = () => {
       title: "",
       content: "",
       result: "",
-      category: type === "활동지원사" ? WORKER_COUNSELING_CATEGORIES[0] : USER_COUNSELING_CATEGORIES[0]
+      category: type === "활동지원사" ? WORKER_COUNSELING_CATEGORIES[0] : USER_COUNSELING_CATEGORIES[0],
+      isPastRecord: false
     });
     setEditingRecordId(null);
     setIsTargetLocked(true);
@@ -216,7 +219,8 @@ const Counseling = () => {
       title: "",
       content: "",
       result: "",
-      category: USER_COUNSELING_CATEGORIES[0]
+      category: USER_COUNSELING_CATEGORIES[0],
+      isPastRecord: false
     });
     setEditingRecordId(null);
     setIsTargetLocked(false);
@@ -235,6 +239,7 @@ const Counseling = () => {
       content: record.content || "",
       result: record.result || "",
       category: record.category || "일반상담",
+      isPastRecord: record.isPastRecord === true,
     });
     setEditingRecordId(record.id || null);
     setIsTargetLocked(false);
@@ -460,7 +465,7 @@ const Counseling = () => {
                     }}>{type}</Button>)}
                   </div>}
                   <Label htmlFor="counseling-target-search">{form.targetType} 선택</Label>
-                  <p className="text-xs text-muted-foreground">상담일 {form.date} 기준 담당 이력이 있는 대상자만 선택할 수 있습니다.</p>
+                  <p className="text-xs text-muted-foreground">{form.isPastRecord ? "지난 상담기록 작성이 켜져 있어 모든 대상자를 선택할 수 있습니다." : `상담일 ${form.date} 기준 담당 이력이 있는 대상자만 선택할 수 있습니다.`}</p>
                   {isTargetLocked ? <Input value={form.targetName} disabled /> : <>
                     <Input id="counseling-target-search" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder="이름 또는 연락처 검색" />
                     <div role="listbox" aria-label={`${form.targetType} 선택 목록`} className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-1 sm:grid-cols-2">
@@ -536,6 +541,13 @@ const Counseling = () => {
                   <p className="text-sm text-muted-foreground">{form.targetId ? "상담 중 사용하는 임시 자료입니다. 필요한 내용은 정식 상담내용으로 옮겨주세요." : "상담 대상을 선택한 후 손글씨 메모를 사용할 수 있습니다."}</p>
                 </div>
                 <div><Label>상담일</Label><Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} /></div>
+                <div className="rounded-md border border-amber-300 bg-amber-50/60 p-3">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <Checkbox checked={form.isPastRecord} onCheckedChange={(checked) => setForm((current) => ({ ...current, isPastRecord: checked === true, targetId: "", targetName: "" }))} />
+                    지난 상담기록 작성
+                  </label>
+                  <p className="mt-1 text-xs text-muted-foreground">체크하면 퇴사·계약해지 여부와 상담일의 담당 이력 기간에 관계없이 대상을 선택해 과거 상담기록을 작성할 수 있습니다.</p>
+                </div>
                 <div><Label htmlFor="counseling-title">제목</Label><Input id="counseling-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="상담 제목을 입력하세요" /></div>
                 <div><Label htmlFor="counselor-name">상담직원 <span className="text-destructive">*</span></Label>
                   <Select value={form.counselorName || "none"} onValueChange={(name) => setForm((current) => ({ ...current, counselorName: name === "none" ? "" : name }))} disabled={staffLoading || Boolean(staffError)}>
