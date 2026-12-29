@@ -2166,7 +2166,7 @@ const UserManagement = () => {
                     {isSummaryOpen ? "접기" : "펼치기"}
                   </Button>
                 </CardHeader>
-                <CardContent className={isSummaryOpen ? "block" : "hidden md:block"}>
+                <CardContent className={isSummaryOpen ? "block" : "hidden"}>
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                     <button type="button" onClick={() => openUserSummaryModal("contracts")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
                       <p className="text-xs text-muted-foreground">3개월 신규 계약</p>
