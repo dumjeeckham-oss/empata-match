@@ -199,7 +199,7 @@ export interface Worker {
   certificates: string[]; // 보유 자격증
   certificateNumber: string;
   certificateDate?: string;
-  contractStatus: "근무중" | "퇴사" | "대기" | "변경";
+  contractStatus: "근무중" | "퇴사" | "대기" | "변경" | "작성중";
   serviceStartDate: string;
   /** 특정 이용자와의 서비스 종료일 기본값 */
   serviceEndDate?: string | null;

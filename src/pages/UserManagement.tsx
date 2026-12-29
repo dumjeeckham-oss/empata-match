@@ -473,6 +473,14 @@ const UserManagement = () => {
     if (target) openDetail(target);
   }, [loading, searchParams, usersRaw]);
 
+  useEffect(() => {
+    if (loading || dialogOpen) return;
+    const draftId = searchParams.get("draftId");
+    if (!draftId) return;
+    const draft = users.find((user) => user.id === draftId && user.contractStatus === "작성중");
+    if (draft) startEdit(draft);
+  }, [dialogOpen, loading, searchParams, users]);
+
   const handleAutoGeocode = async (address: string) => {
     const normalizedAddress = withBucheonAddressPrefix(address);
     if (normalizedAddress !== address) {
@@ -774,6 +782,30 @@ const UserManagement = () => {
     setAgeInput("");
     setEditingId(null);
     setDialogOpen(false);
+  };
+
+  const handleTemporarySave = async () => {
+    const uniqueHelperIds = Array.from(new Set(form.assignedHelperIds || []));
+    const arrays = buildHelperArraysFromIds(uniqueHelperIds, workers);
+    const payload: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
+      ...form,
+      contractStatus: "작성중",
+      assignedHelperIds: arrays.ids,
+      assigned_workers: arrays.ids,
+      assignedHelperNames: arrays.names,
+      assignedHelperPhones: arrays.phones,
+      txtUSex: form.gender,
+      txtUMemostop: form.terminationReason,
+    };
+    if (editingId) {
+      await update(editingId, payload);
+    } else {
+      const created = await add(payload);
+      setEditingId(created.id);
+    }
+    setForm((current) => ({ ...current, ...payload }));
+    setDialogOpen(false);
+    toast({ title: "임시저장했습니다", description: "상단의 임시저장 서류에서 다시 열어 작성할 수 있습니다." });
   };
 
   const finalizeHandoverSave = async () => {
@@ -2080,6 +2112,7 @@ const UserManagement = () => {
               </div>
               <div className="sticky bottom-0 z-10 -mx-6 mt-6 flex justify-end gap-2 border-t bg-background/95 px-6 py-3 backdrop-blur">
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>취소</Button>
+                <Button variant="outline" onClick={() => void handleTemporarySave().catch((saveError) => { console.error(saveError); toast({ title: "임시저장 실패", description: "네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>임시저장</Button>
                 <Button onClick={() => void handleSave().catch((saveError) => { console.error(saveError); const field = document.getElementById(!form.name ? "user-name" : "user-phone"); field?.scrollIntoView({ behavior: "smooth", block: "center" }); (field as HTMLElement | null)?.focus(); toast({ title: "이용자 저장 실패", description: "입력값과 네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>저장</Button>
               </div>
             </DialogContent>

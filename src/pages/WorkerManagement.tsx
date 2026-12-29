@@ -402,6 +402,14 @@ const WorkerManagement = () => {
     if (target) openDetail(target);
   }, [displayWorkers, loading, searchParams]);
 
+  useEffect(() => {
+    if (loading || dialogOpen) return;
+    const draftId = searchParams.get("draftId");
+    if (!draftId) return;
+    const draft = workers.find((worker) => worker.id === draftId && worker.contractStatus === "작성중");
+    if (draft) startEdit(draft);
+  }, [dialogOpen, loading, searchParams, workers]);
+
   const handleAutoGeocode = async (address: string) => {
     if (!address || (form.lat && form.lng)) return;
     setGeocoding(true);
@@ -718,6 +726,30 @@ const WorkerManagement = () => {
     setExplicitOks(new Set());
     setEditingId(null);
     setDialogOpen(false);
+  };
+
+  const handleTemporarySave = async () => {
+    const uniqueUserIds = Array.from(new Set(form.assignedUserIds || []));
+    const arrays = buildUserArraysFromIds(uniqueUserIds, users);
+    const payload = {
+      ...form,
+      contractStatus: "작성중" as const,
+      assignedUserIds: arrays.ids,
+      assigned_users: arrays.ids,
+      assignedUserNames: arrays.names,
+      assignedUserPhones: arrays.phones,
+      txtHSex: form.gender,
+      waitingForMatch: true,
+    };
+    if (editingId) {
+      await update(editingId, payload);
+    } else {
+      const created = await add(payload);
+      setEditingId(created.id);
+    }
+    setForm((current) => ({ ...current, ...payload }));
+    setDialogOpen(false);
+    toast({ title: "임시저장했습니다", description: "상단의 임시저장 서류에서 다시 열어 작성할 수 있습니다." });
   };
 
   const handleDelete = async () => {
@@ -1287,7 +1319,7 @@ const WorkerManagement = () => {
                       }
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="근무중">서비스 제공중 (담당 이용자 필요)</SelectItem><SelectItem value="대기">대기 / 재입사 대기</SelectItem><SelectItem value="변경">변경</SelectItem><SelectItem value="퇴사">퇴사</SelectItem></SelectContent>
+                      <SelectContent><SelectItem value="근무중">서비스 제공중 (담당 이용자 필요)</SelectItem><SelectItem value="대기">대기 / 재입사 대기</SelectItem><SelectItem value="변경">변경</SelectItem><SelectItem value="퇴사">퇴사</SelectItem><SelectItem value="작성중">작성중</SelectItem></SelectContent>
                     </Select>
                   </div>
                   <div><Label>최초 근무일 {form.assignedUserIds?.length ? "*" : ""}</Label><Input id="worker-service-start-date" type="date" value={form.serviceStartDate} onChange={(e) => setForm((f) => ({ ...f, serviceStartDate: e.target.value }))} /></div>
@@ -1318,6 +1350,7 @@ const WorkerManagement = () => {
               </div>
               <div className="sticky bottom-0 z-10 -mx-6 mt-6 flex justify-end gap-2 border-t bg-background/95 px-6 py-3 backdrop-blur">
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>취소</Button>
+                <Button variant="outline" onClick={() => void handleTemporarySave().catch((saveError) => { console.error(saveError); toast({ title: "임시저장 실패", description: "네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>임시저장</Button>
                 <Button onClick={() => void handleSave().catch((saveError) => { console.error(saveError); const field = document.getElementById(!form.name ? "worker-name" : "worker-phone"); field?.scrollIntoView({ behavior: "smooth", block: "center" }); (field as HTMLElement | null)?.focus(); toast({ title: "활동지원사 저장 실패", description: "입력값과 네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>저장</Button>
               </div>
             </DialogContent>

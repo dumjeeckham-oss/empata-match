@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import AppThemePicker from "@/components/AppThemePicker";
 import { readAppTheme, type AppThemeId } from "@/lib/appThemes";
-import { HANDOVERS_COLLECTION, MATCHING_HISTORY_COLLECTION, TERMINATIONS_COLLECTION, USERS_COLLECTION } from "@/lib/collectionNames";
-import type { HandoverDocument, MatchingHistoryRecord, ServiceUser, TerminationDocument } from "@/types";
+import { HANDOVERS_COLLECTION, MATCHING_HISTORY_COLLECTION, TERMINATIONS_COLLECTION, USERS_COLLECTION, WORKERS_COLLECTION } from "@/lib/collectionNames";
+import type { HandoverDocument, MatchingHistoryRecord, ServiceUser, TerminationDocument, Worker } from "@/types";
 import { getAdjacentPath, getSwipeDirection, shouldIgnoreSwipeTarget, type SwipePoint } from "@/lib/swipeNavigation";
 
 type NavItem = { path: string; label: string; icon: string; href?: string };
@@ -95,15 +95,17 @@ const routeLabel = (pathname: string) => {
 const Layout = ({ renderWorkspace }: LayoutProps) => {
   const { logout, role, user } = useAuth();
   const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
+  const { data: workersRaw, loading: workersLoading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: matchingRaw, loading: matchingLoading, error: matchingError } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
   const { data: handoversRaw, loading: handoversLoading, error: handoversError } = useCollection<HandoverDocument>(HANDOVERS_COLLECTION);
   const { data: terminationsRaw, loading: terminationsLoading, error: terminationsError } = useCollection<TerminationDocument>(TERMINATIONS_COLLECTION);
   const users = usersRaw || [];
+  const workers = workersRaw || [];
   const matchingRecords = matchingRaw || [];
   const handovers = handoversRaw || [];
   const terminations = terminationsRaw || [];
-  const incompleteLoading = usersLoading || matchingLoading || handoversLoading || terminationsLoading;
-  const incompleteError = usersError || matchingError || handoversError || terminationsError;
+  const incompleteLoading = usersLoading || workersLoading || matchingLoading || handoversLoading || terminationsLoading;
+  const incompleteError = usersError || workersError || matchingError || handoversError || terminationsError;
   const incompleteDocuments = useMemo<IncompleteDocument[]>(() => {
     const items: IncompleteDocument[] = [];
     for (const record of matchingRecords) {
@@ -145,6 +147,20 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     }
     return items;
   }, [handovers, matchingRecords, terminations, users]);
+  const temporaryDrafts = useMemo<IncompleteDocument[]>(() => [
+    ...users.filter((item) => item.contractStatus === "작성중").map((item) => ({
+      id: `user-draft-${item.id}`,
+      type: "이용자 임시저장",
+      detail: `${item.name || "이름 미입력"}${item.phone ? ` · ${item.phone}` : " · 연락처 미입력"}`,
+      to: `/users?${new URLSearchParams({ draftId: item.id || "" }).toString()}`,
+    })),
+    ...workers.filter((item) => item.contractStatus === "작성중").map((item) => ({
+      id: `worker-draft-${item.id}`,
+      type: "지원사 임시저장",
+      detail: `${item.name || "이름 미입력"}${item.phone ? ` · ${item.phone}` : " · 연락처 미입력"}`,
+      to: `/workers?${new URLSearchParams({ draftId: item.id || "" }).toString()}`,
+    })),
+  ], [users, workers]);
   const [appTheme, setAppTheme] = useState<AppThemeId>(() => readAppTheme(user?.uid));
   const canAccessKpiMenu = role === "admin" || role === "social_worker";
   const visibleNavGroups = navGroups.map((group) => ({ ...group, items: [...group.items] }));
@@ -325,6 +341,20 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
                 <div className="border-b px-4 py-3"><p className="font-semibold">작성 확인이 필요한 서류</p><p className="mt-1 text-xs text-muted-foreground">건을 누르면 해당 작성 화면으로 이동합니다.</p></div>
                 {incompleteLoading ? <p className="p-4 text-sm text-muted-foreground">서류 상태를 확인하고 있습니다.</p> : incompleteError ? <p className="p-4 text-sm text-destructive">서류 상태를 불러오지 못했습니다.</p> : incompleteDocuments.length === 0 ? <p className="p-4 text-sm text-muted-foreground">현재 확인할 미완료 서류가 없습니다.</p> : <div className="max-h-[min(60vh,24rem)] overflow-y-auto p-2">
                   {incompleteDocuments.map((item) => <button key={item.id} type="button" className="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left hover:bg-muted" onClick={() => navigate(item.to)}><span className="mt-0.5 shrink-0 rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{item.type}</span><span className="text-sm leading-5">{item.detail}</span></button>)}
+                </div>}
+              </PopoverContent>
+            </Popover>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 rounded-full px-2.5 text-xs sm:px-3 sm:text-sm" aria-label={`임시저장 서류 ${temporaryDrafts.length}건`}>
+                  <span><span className="sm:hidden">임시저장</span><span className="hidden sm:inline">임시저장 서류</span></span>
+                  <span className={cn("min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold", temporaryDrafts.length ? "bg-amber-500 text-white" : "bg-muted text-muted-foreground")}>{temporaryDrafts.length}</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(23rem,calc(100vw-1.5rem))] p-0">
+                <div className="border-b px-4 py-3"><p className="font-semibold">임시저장 서류</p><p className="mt-1 text-xs text-muted-foreground">항목을 누르면 이어서 작성할 수 있습니다.</p></div>
+                {temporaryDrafts.length === 0 ? <p className="p-4 text-sm text-muted-foreground">현재 임시저장된 서류가 없습니다.</p> : <div className="max-h-[min(60vh,24rem)] overflow-y-auto p-2">
+                  {temporaryDrafts.map((item) => <button key={item.id} type="button" className="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left hover:bg-muted" onClick={() => navigate(item.to)}><span className="mt-0.5 shrink-0 rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{item.type}</span><span className="text-sm leading-5">{item.detail}</span></button>)}
                 </div>}
               </PopoverContent>
             </Popover>
