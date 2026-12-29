@@ -1010,6 +1010,11 @@ const WorkerManagement = () => {
       const matchStatus = statusFilter === "all" || status === statusFilter;
       const matchSupport = supportFilter === "all" || (w.supportTypes || []).includes(supportFilter);
       return matchSearch && matchStatus && matchSupport;
+    }).sort((a, b) => {
+      const statusOrder: Record<string, number> = { 근무중: 0, 대기: 1, 퇴사: 2 };
+      const statusDifference = (statusOrder[effectiveWorkerStatus(a)] ?? 99) - (statusOrder[effectiveWorkerStatus(b)] ?? 99);
+      if (statusDifference !== 0) return statusDifference;
+      return String(a.name || "").localeCompare(String(b.name || ""), "ko", { numeric: true, sensitivity: "base" });
     });
   };
 
@@ -1321,8 +1326,8 @@ const WorkerManagement = () => {
       </div>
 
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5 xl:items-start">
-        <section className="space-y-4 xl:col-span-3">
+      <div className="space-y-6">
+        <section className="space-y-4">
           <StickySearch><Card className="shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 활동지원사 명단 ({filtered.length}명)</CardTitle>
@@ -1346,7 +1351,7 @@ const WorkerManagement = () => {
                   <Tabs value={supportFilter} onValueChange={setSupportFilter} className="w-full overflow-x-auto">
                     <TabsList className="min-w-max">
                       <TabsTrigger value="all" className="text-xs">전체</TabsTrigger>
-                      {SUPPORT_TYPES.map(t => (
+                      {SUPPORT_TYPES.filter((t) => t !== "목욕").map(t => (
                         <TabsTrigger key={t} value={t} className="text-xs">{t}</TabsTrigger>
                       ))}
                     </TabsList>
@@ -1356,87 +1361,46 @@ const WorkerManagement = () => {
             </CardContent>
           </Card></StickySearch>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {filtered.length === 0 ? (
-              <Card className="md:col-span-2">
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                  <p>검색된 활동지원사가 없습니다.</p>
-                  {search.trim() && !workers.some((worker) => worker.name.trim().toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && <Button className="mt-3" onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm({ ...emptyWorker, name: search.trim() }); setEditingId(null); setExplicitOks(new Set()); setDialogOpen(true); }}>‘{search.trim()}’ 활동지원사 신규등록</Button>}
-                </CardContent>
-              </Card>
-            ) : (
-              filtered.map((w) => (
-                <Card key={w.id} className="stat-card group">
-                  <CardContent className="p-4 cursor-pointer" onClick={() => openDetail(w as any)}>
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <span className="font-bold text-lg">{w.name}</span>
-                        <div className="flex flex-wrap gap-2 text-sm text-muted-foreground mt-1">
-                          <span>{w.gender} · {w.age}세</span>
-                          {w.isForeigner && <Badge variant="secondary">외국인</Badge>}
-                          {w.hasF4 && <Badge variant="outline">F4</Badge>}
-                          {w.hasF5 && <Badge variant="outline">F5</Badge>}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">                        <div className="flex flex-wrap gap-1">
-                          {getWorkerStatusBadges(w).map((badge) => <Badge key={badge.label} className={badge.className}>{badge.label}</Badge>)}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); startEdit(w as any); }}
-                          className="text-primary hover:text-primary/90"
-                          aria-label="수정"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setDeleteTarget(w as any); }}
-                          className="text-destructive hover:text-destructive/90"
-                          aria-label="삭제"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="space-y-1 text-sm">
-                      <p>
-                        <span className="text-muted-foreground">연락처:</span>{" "}
-                        <a
-                          href={`tel:${w.phone}`}
-                          className="text-primary hover:underline inline-flex items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <PhoneCall className="w-3 h-3" />
-                          {w.phone}
-                        </a>
-                      </p>
-                      <p><span className="text-muted-foreground">경력:</span> {w.experience}</p>
-                      {w.supportTypes && w.supportTypes.length > 0 && (
-                        <div className="flex flex-wrap gap-1 py-0.5">
-                          <span className="text-muted-foreground">지원가능:</span>
-                          {w.supportTypes.map(t => (
-                            <Badge key={t} variant="outline" className="text-[10px] px-1 h-4 bg-blue-50/30">{t}</Badge>
-                          ))}
-                        </div>
-                      )}
-                      <p><span className="text-muted-foreground">최초접수:</span> {w.receiptDate || "미등록"}</p>
-                      <p><span className="text-muted-foreground">동백 재직기간:</span> {getFormattedDuration(w.serviceStartDate)}</p>
-                      <p><span className="text-muted-foreground">담당이용자:</span> {formatAssignedUsersPreview(w, users)}</p>
-                      <p><span className="text-muted-foreground">담당이용자 이력:</span> {getUserHistoryLabel(w)}</p>
-                      {effectiveWorkerStatus(w) === "퇴사" && (w.retirementDate || w.resignationDate) && (
-                        <p className="text-destructive"><span className="text-muted-foreground">퇴사일:</span> {w.retirementDate || w.resignationDate}</p>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </div>
+          {filtered.length === 0 ? (
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                <p>검색된 활동지원사가 없습니다.</p>
+                {search.trim() && !workers.some((worker) => worker.name.trim().toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && <Button className="mt-3" onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm({ ...emptyWorker, name: search.trim() }); setEditingId(null); setExplicitOks(new Set()); setDialogOpen(true); }}>‘{search.trim()}’ 활동지원사 신규등록</Button>}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="overflow-hidden">
+              <CardContent className="p-0">
+                <div className="hidden max-h-[calc(100dvh-310px)] min-h-[360px] max-w-full overflow-auto [scrollbar-gutter:stable] md:block">
+                  <table className="w-full min-w-[2400px] border-collapse text-xs" aria-label="전체 활동지원사 목록">
+                    <thead className="sticky top-0 z-20 bg-muted/95 text-foreground shadow-sm backdrop-blur">
+                      <tr>{["번호", "활동지원사", "상태", "성별", "나이", "연락처", "입사일", "퇴사일", "거주지역", "희망지역", "주소", "경력", "지원가능", "근무가능요일", "근무가능시간", "담당 이용자", "이용자 이력", "이수증번호", "이수일자", "직장검진", "향정신성/마약검사", "최초접수", "운전", "외국인/F4/F5", "작업"].map((label) => <th key={label} className="whitespace-nowrap border-b border-r px-3 py-2 text-left font-semibold last:border-r-0">{label}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {filtered.map((w, index) => {
+                        const assignedUsers = formatAssignedUsersPreview(w, users);
+                        const visa = [w.isForeigner ? "외국인" : "", w.hasF4 ? "F4" : "", w.hasF5 ? "F5" : ""].filter(Boolean).join("/") || "-";
+                        const cell = (value: unknown, className = "") => <td className={`whitespace-nowrap border-b border-r px-3 py-2 align-middle last:border-r-0 ${className}`}>{String(value ?? "").trim() || "-"}</td>;
+                        return <tr key={w.id} className="cursor-pointer hover:bg-muted/40" onClick={() => openDetail(w as any)}>
+                          {cell(index + 1, "text-muted-foreground")}
+                          <td className="whitespace-nowrap border-b border-r px-3 py-2 font-semibold text-primary last:border-r-0">{w.name || "미등록"}</td>
+                          <td className="border-b border-r px-3 py-2 last:border-r-0"><div className="flex flex-wrap gap-1">{getWorkerStatusBadges(w).map((badge) => <Badge key={badge.label} className={badge.className}>{badge.label}</Badge>)}</div></td>
+                          {cell(w.gender)}{cell(`${w.age || 0}세`)}
+                          <td className="whitespace-nowrap border-b border-r px-3 py-2 last:border-r-0"><a href={`tel:${w.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline" onClick={(e) => e.stopPropagation()}><PhoneCall className="h-3 w-3" />{w.phone || "미등록"}</a></td>
+                          {cell(w.serviceStartDate)}{cell(w.retirementDate || w.resignationDate)}{cell(w.residenceArea)}{cell(w.preferredArea)}{cell(w.address, "max-w-[280px] truncate")}{cell(w.experience)}{cell(joinNonEmpty(w.supportTypes || []))}{cell(w.availableDays)}{cell(w.availableHours)}{cell(assignedUsers, "max-w-[220px] truncate")}{cell(getUserHistoryLabel(w), "max-w-[220px] truncate")}{cell(w.certificateNumber)}{cell(w.certificateDate)}{cell(w.workplaceCheckUnchecked ? "미검진" : w.workplaceCheckDate)}{cell(w.psychiatricCheckUnchecked ? "미검진" : w.psychiatricCheckDate)}{cell(w.receiptDate)}{cell(w.canDrive ? "가능" : "불가")}{cell(visa)}
+                          <td className="whitespace-nowrap border-b px-3 py-2 last:border-r-0" onClick={(e) => e.stopPropagation()}><div className="flex items-center gap-2"><button type="button" onClick={() => startEdit(w as any)} className="text-primary hover:text-primary/90" aria-label="수정"><Edit3 className="h-4 w-4" /></button><button type="button" onClick={() => setDeleteTarget(w as any)} className="text-destructive hover:text-destructive/90" aria-label="삭제"><Trash2 className="h-4 w-4" /></button></div></td>
+                        </tr>;
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="divide-y md:hidden">{filtered.map((w) => <div key={w.id} className="cursor-pointer space-y-3 p-4 hover:bg-muted/30" onClick={() => openDetail(w as any)}><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-primary">{w.name || "미등록"}</p><p className="text-xs text-muted-foreground"><span>{w.gender || "-"} · {w.age || 0}세 · </span><a href={`tel:${w.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline" onClick={(event) => event.stopPropagation()}><PhoneCall className="h-3 w-3 shrink-0" />{w.phone || "연락처 미등록"}</a></p></div><div className="flex flex-wrap justify-end gap-1">{getWorkerStatusBadges(w).map((badge) => <Badge key={badge.label} className={badge.className}>{badge.label}</Badge>)}</div></div><div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs"><span>입사일: {w.serviceStartDate || "-"}</span><span>퇴사일: {w.retirementDate || w.resignationDate || "-"}</span><span>지원가능: {joinNonEmpty(w.supportTypes || [])}</span><span>담당 이용자: {formatAssignedUsersPreview(w, users)}</span><span>직장검진: {w.workplaceCheckUnchecked ? "미검진" : w.workplaceCheckDate || "-"}</span><span>마약검사: {w.psychiatricCheckUnchecked ? "미검진" : w.psychiatricCheckDate || "-"}</span></div><div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="outline" onClick={() => startEdit(w as any)}><Edit3 className="mr-1 h-3 w-3" />수정</Button><Button size="sm" variant="outline" className="text-destructive" onClick={() => setDeleteTarget(w as any)}><Trash2 className="mr-1 h-3 w-3" />삭제</Button></div></div>)}</div>
+              </CardContent>
+            </Card>
+          )}
         </section>
 
-        <aside className="space-y-4 xl:col-span-2 xl:sticky xl:top-32">
+        <aside className="grid gap-4 xl:grid-cols-2">
           <Card className="border-primary/20">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">활동지원사 현황 요약 대시보드</CardTitle>
