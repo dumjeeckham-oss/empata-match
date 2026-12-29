@@ -278,6 +278,7 @@ const UserManagement = () => {
   const [isMatchWorkerSearchOpen, setIsMatchWorkerSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [isCustomVoucher, setIsCustomVoucher] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<(ServiceUser & { id: string }) | null>(null);
@@ -2147,10 +2148,20 @@ const UserManagement = () => {
                 </Tabs>
               </div>
               <Card className="border-primary/20">
-                <CardHeader className="pb-3">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
                   <CardTitle className="text-base">이용자 현황 요약 대시보드</CardTitle>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 md:hidden"
+                    aria-expanded={isMobileSummaryOpen}
+                    onClick={() => setIsMobileSummaryOpen((open) => !open)}
+                  >
+                    {isMobileSummaryOpen ? "접기" : "펼치기"}
+                  </Button>
                 </CardHeader>
-                <CardContent>
+                <CardContent className={isMobileSummaryOpen ? "block" : "hidden md:block"}>
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                     <button type="button" onClick={() => openUserSummaryModal("contracts")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
                       <p className="text-xs text-muted-foreground">3개월 신규 계약</p>
