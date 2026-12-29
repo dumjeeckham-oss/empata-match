@@ -150,6 +150,13 @@ export interface ServiceUser {
   receiptDate: string; // 최초 접수일
   /** 문서 내부 매칭 이력: 현재 서비스 중은 serviceEndDate=null */
   matchingHistory?: DocumentMatchingHistoryEntry[];
+  /** 후임 활동지원사 등록·인계인수서 작성 전 보관하는 변경 요청 */
+  pendingHandover?: {
+    previousHelperIds: string[];
+    requestedHelperIds: string[];
+    requestedHelperNames?: string[];
+    savedAt: string;
+  } | null;
   /** 이용자-활동지원사 조합별 누적 매칭 비적합 점수 */
   rejectionScores?: Record<string, number>;
   /** 실패 사유별 누적 비적합 피드백 */

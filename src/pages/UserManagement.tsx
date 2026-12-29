@@ -477,7 +477,7 @@ const UserManagement = () => {
     if (loading || dialogOpen) return;
     const draftId = searchParams.get("draftId");
     if (!draftId) return;
-    const draft = users.find((user) => user.id === draftId && user.contractStatus === "작성중");
+    const draft = users.find((user) => user.id === draftId && (user.contractStatus === "작성중" || Boolean(user.pendingHandover)));
     if (draft) startEdit(draft);
   }, [dialogOpen, loading, searchParams, users]);
 
@@ -589,6 +589,7 @@ const UserManagement = () => {
       assignmentSchedules: Object.fromEntries(uniqueHelperIds.map((id) => [id, assignmentSchedules[id] || []])),
       txtUSex: form.gender,
       txtUMemostop: form.terminationReason,
+      pendingHandover: null,
       receiptDate: form.receiptDate || new Date().toISOString().slice(0, 10),
       voucherHours: getVoucherBaseHours(form),
       provinceAdditionalHours: getProvinceAdditionalHours(form),
@@ -808,6 +809,30 @@ const UserManagement = () => {
     toast({ title: "임시저장했습니다", description: "상단의 임시저장 서류에서 다시 열어 작성할 수 있습니다." });
   };
 
+  const saveHandoverForLater = async (openWorkerRegistration = false) => {
+    if (!handoverGate) return;
+    const previous = buildHelperArraysFromIds(handoverGate.prevHelperIds, workers);
+    const requested = buildHelperArraysFromIds(handoverGate.addedHelperIds, workers);
+    const payload: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
+      ...handoverGate.payload,
+      assignedHelperIds: previous.ids,
+      assigned_workers: previous.ids,
+      assignedHelperNames: previous.names,
+      assignedHelperPhones: previous.phones,
+      pendingHandover: {
+        previousHelperIds: handoverGate.prevHelperIds,
+        requestedHelperIds: handoverGate.addedHelperIds,
+        requestedHelperNames: requested.names,
+        savedAt: new Date().toISOString(),
+      },
+    };
+    await update(handoverGate.userId, payload);
+    setHandoverGate(null);
+    setDialogOpen(false);
+    toast({ title: "인계·인수 변경을 임시저장했습니다", description: openWorkerRegistration ? "후임 활동지원사를 등록한 뒤 이용자 관리에서 이어서 작성해 주세요." : "나중에 임시저장 서류에서 다시 열어 인계·인수서를 작성할 수 있습니다." });
+    if (openWorkerRegistration) navigate("/workers");
+  };
+
   const finalizeHandoverSave = async () => {
     if (!handoverGate) return;
     if (!handoverEndDate) {
@@ -856,6 +881,7 @@ const UserManagement = () => {
       assignedHelperNames: arrays.names,
       assignedHelperPhones: arrays.phones,
       matchingHistory: Array.from(handoverHistoryByWorker.values()),
+      pendingHandover: null,
     };
 
     await update(handoverGate.userId, finalPayload);
@@ -1497,6 +1523,9 @@ const UserManagement = () => {
     setAgeInput(user.age ? String(user.age) : "");
     setEditingId(user.id);
     setDialogOpen(true);
+    if (user.pendingHandover) {
+      toast({ title: "인계·인수 변경이 임시저장되어 있습니다", description: "후임 활동지원사를 선택한 뒤 저장하면 인계·인수서 작성 단계로 이어집니다." });
+    }
   };
 
 
@@ -2682,6 +2711,8 @@ const UserManagement = () => {
             </div>
           </div>
           <AlertDialogFooter>
+            <Button type="button" variant="outline" onClick={() => void saveHandoverForLater(true)}>임시저장 후 후임 등록</Button>
+            <Button type="button" variant="ghost" onClick={() => void saveHandoverForLater(false)}>나중에 작성</Button>
             <AlertDialogCancel onClick={() => setHandoverGate(null)}>취소</AlertDialogCancel>
             <AlertDialogAction onClick={finalizeHandoverSave}>선택 내용 저장 후 변경</AlertDialogAction>
           </AlertDialogFooter>

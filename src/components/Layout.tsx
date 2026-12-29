@@ -148,10 +148,10 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     return items;
   }, [handovers, matchingRecords, terminations, users]);
   const temporaryDrafts = useMemo<IncompleteDocument[]>(() => [
-    ...users.filter((item) => item.contractStatus === "작성중").map((item) => ({
+    ...users.filter((item) => item.contractStatus === "작성중" || Boolean(item.pendingHandover)).map((item) => ({
       id: `user-draft-${item.id}`,
-      type: "이용자 임시저장",
-      detail: `${item.name || "이름 미입력"}${item.phone ? ` · ${item.phone}` : " · 연락처 미입력"}`,
+      type: item.pendingHandover ? "인계 대기" : "이용자 임시저장",
+      detail: `${item.name || "이름 미입력"}${item.phone ? ` · ${item.phone}` : " · 연락처 미입력"}${item.pendingHandover ? " · 후임 등록/인계인수서 작성 필요" : ""}`,
       to: `/users?${new URLSearchParams({ draftId: item.id || "" }).toString()}`,
     })),
     ...workers.filter((item) => item.contractStatus === "작성중").map((item) => ({
