@@ -2130,7 +2130,7 @@ const UserManagement = () => {
 
       <div className="space-y-6">
         <section className="min-w-0 space-y-4">
-          <Card>
+          <Card className="sticky top-[220px] z-20 bg-card/95 backdrop-blur xl:top-[168px]">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
