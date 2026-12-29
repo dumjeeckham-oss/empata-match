@@ -28,7 +28,7 @@ const Dashboard = lazyWithRetry(() => import("@/pages/Dashboard"));
 const WorkBoard = lazyWithRetry(() => import("@/pages/WorkBoard"));
 const UserManagement = lazyWithRetry(() => import("@/pages/UserManagement"));
 const WorkerManagement = lazyWithRetry(() => import("@/pages/WorkerManagement"));
-const AttendanceManagement = lazyWithRetry(() => import("@/pages/AttendanceManagement"));
+const AttendanceManagement = lazyWithRetry(() => import("@/pages/AttendanceManagementWithRates"));
 const AttendanceSecurityCheck = lazyWithRetry(() => import("@/pages/AttendanceWorkerSecurityCheck"));
 const Matching = lazyWithRetry(() => import("@/pages/Matching"));
 const Counseling = lazyWithRetry(() => import("@/pages/Counseling"));
