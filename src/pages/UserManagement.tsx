@@ -1618,6 +1618,12 @@ const UserManagement = () => {
   };
 
   const getFilteredUsers = () => {
+    const statusOrder: Record<string, number> = {
+      서비스중: 0,
+      계약해지: 1,
+      대기: 2,
+    };
+
     return users.filter((u) => {
       const matchesName = String(u.name || "").includes(search);
       const matchesPhone = String(u.phone || "").includes(search);
@@ -1637,6 +1643,18 @@ const UserManagement = () => {
 
       const matchStatus = statusFilter === "all" || status === statusFilter;
       return matchSearch && matchStatus;
+    }).sort((a, b) => {
+      const statusDifference = (statusOrder[effectiveUserStatus(a)] ?? 3) - (statusOrder[effectiveUserStatus(b)] ?? 3);
+      if (statusDifference !== 0) return statusDifference;
+
+      // 같은 상태에서는 담당 활동지원사를 먼저 묶어, 한 지원사의 이용자가 연속해서 보이도록 합니다.
+      const helperA = (a.assignedHelperNames || []).filter(Boolean).slice().sort((x, y) => x.localeCompare(y, "ko-KR")).join(" ");
+      const helperB = (b.assignedHelperNames || []).filter(Boolean).slice().sort((x, y) => x.localeCompare(y, "ko-KR")).join(" ");
+      const helperDifference = helperA.localeCompare(helperB, "ko-KR");
+      if (helperDifference !== 0) return helperDifference;
+
+      const nameDifference = String(a.name || "미등록").localeCompare(String(b.name || "미등록"), "ko-KR");
+      return nameDifference || String(a.id).localeCompare(String(b.id));
     });
   };
 
@@ -2168,7 +2186,7 @@ const UserManagement = () => {
             ) : (
               <div className="max-w-full overflow-x-scroll [scrollbar-gutter:stable]">
                 <table className="w-full min-w-[1850px] border-collapse text-xs" aria-label="전체 이용자 목록">
-                  <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
+                  <thead className="sticky top-[220px] z-20 bg-muted/95 backdrop-blur xl:top-[168px]">
                     <tr className="border-b text-left">
                       {[
                         "번호", "대상자명", "상태", "성별", "나이", "연락처", "장애유형", "바우처구간", "기본시간",
