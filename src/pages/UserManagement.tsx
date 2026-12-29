@@ -2108,8 +2108,8 @@ const UserManagement = () => {
       </div>
 
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5 xl:items-start">
-        <section className="space-y-4 xl:col-span-3">
+      <div className="space-y-6">
+        <section className="min-w-0 space-y-4">
           <Card className="sticky top-[108px] z-20 bg-card/95 backdrop-blur xl:top-24">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
@@ -2131,7 +2131,7 @@ const UserManagement = () => {
             {filtered.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</div>
             ) : (
-              <div className="max-w-full overflow-x-auto">
+              <div className="max-w-full overflow-x-scroll [scrollbar-gutter:stable]">
                 <table className="w-full min-w-[1850px] border-collapse text-xs" aria-label="전체 이용자 목록">
                   <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
                     <tr className="border-b text-left">
@@ -2198,7 +2198,7 @@ const UserManagement = () => {
           </div>
         </section>
 
-        <aside className="space-y-4 xl:col-span-2 xl:sticky xl:top-32">
+        <aside className="space-y-4">
           <Card className="border-primary/20">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">이용자 현황 요약 대시보드</CardTitle>
