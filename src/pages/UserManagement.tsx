@@ -2186,7 +2186,43 @@ const UserManagement = () => {
             {filtered.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</div>
             ) : (
-              <div className="max-h-[calc(100dvh-360px)] min-h-[280px] max-w-full overflow-auto [scrollbar-gutter:stable]">
+              <>
+                <div className="divide-y md:hidden">
+                  {filtered.map((user, index) => {
+                    const status = effectiveUserStatus(user);
+                    const disability = [user.disabilityType, user.secondaryDisabilityType].filter(Boolean).join(" / ") || "-";
+                    const helpers = user.assignedHelperNames?.filter(Boolean).join(", ") || "미배정";
+                    return (
+                      <div key={user.id} className="bg-card p-4 transition-colors hover:bg-primary/5">
+                        <button type="button" className="w-full text-left" onClick={() => openDetail(user as any)}>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-xs text-muted-foreground">{index + 1}번</p>
+                              <p className="truncate text-base font-semibold text-primary">{user.name || "미등록"}</p>
+                            </div>
+                            <Badge className="shrink-0" variant="default">{status}</Badge>
+                          </div>
+                          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                            <div><span className="text-muted-foreground">성별/나이</span><p className="font-medium">{user.gender || "-"} / {user.age || "-"}</p></div>
+                            <div><span className="text-muted-foreground">장애유형</span><p className="truncate font-medium" title={disability}>{disability}</p></div>
+                            <div><span className="text-muted-foreground">연락처</span><p className="font-medium text-primary">{formatUserContact(user)}</p></div>
+                            <div><span className="text-muted-foreground">바우처</span><p className="font-medium">{formatVoucherTier(user)} / {getVoucherBaseHours(user) + getAdditionalHours(user)}시간</p></div>
+                            <div className="col-span-2"><span className="text-muted-foreground">담당 활동지원사</span><p className="truncate font-medium" title={helpers}>{helpers}</p></div>
+                            <div className="col-span-2"><span className="text-muted-foreground">주소</span><p className="truncate font-medium" title={user.address || ""}>{user.address || "미등록"}</p></div>
+                          </div>
+                        </button>
+                        <div className="mt-3 flex items-center justify-end gap-2">
+                          <a href={`tel:${user.phone}`} className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs text-primary" onClick={(event) => event.stopPropagation()}>
+                            <PhoneCall className="h-3 w-3" /> 전화
+                          </a>
+                          <Button type="button" size="sm" variant="outline" onClick={() => startEdit(user as any)}>수정</Button>
+                          <Button type="button" size="sm" variant="destructive" onClick={() => setDeleteTarget(user as any)}>삭제</Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden max-h-[calc(100dvh-360px)] min-h-[280px] max-w-full overflow-auto [scrollbar-gutter:stable] md:block">
                 <table className="w-full min-w-[1850px] border-collapse text-xs" aria-label="전체 이용자 목록">
                   <thead className="sticky top-0 z-20 bg-muted/95 backdrop-blur">
                     <tr className="border-b text-left">
@@ -2248,7 +2284,8 @@ const UserManagement = () => {
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </section>
