@@ -84,6 +84,8 @@ function normalizePhone(phone: string): string {
   return (phone || "").replace(/\D/g, "");
 }
 
+const koreanNameCollator = new Intl.Collator("ko-KR", { numeric: true, sensitivity: "base" });
+
 function labelWithLast4(name: string, phone?: string): string {
   const last4 = normalizePhone(phone || "").slice(-4);
   return last4 ? `${name}(${last4})` : name;
@@ -1648,12 +1650,12 @@ const UserManagement = () => {
       if (statusDifference !== 0) return statusDifference;
 
       // 같은 상태에서는 담당 활동지원사를 먼저 묶어, 한 지원사의 이용자가 연속해서 보이도록 합니다.
-      const helperA = (a.assignedHelperNames || []).filter(Boolean).slice().sort((x, y) => x.localeCompare(y, "ko-KR")).join(" ");
-      const helperB = (b.assignedHelperNames || []).filter(Boolean).slice().sort((x, y) => x.localeCompare(y, "ko-KR")).join(" ");
-      const helperDifference = helperA.localeCompare(helperB, "ko-KR");
+      const helperA = (a.assignedHelperNames || []).filter(Boolean).slice().sort(koreanNameCollator.compare).join(" ");
+      const helperB = (b.assignedHelperNames || []).filter(Boolean).slice().sort(koreanNameCollator.compare).join(" ");
+      const helperDifference = koreanNameCollator.compare(helperA, helperB);
       if (helperDifference !== 0) return helperDifference;
 
-      const nameDifference = String(a.name || "미등록").localeCompare(String(b.name || "미등록"), "ko-KR");
+      const nameDifference = koreanNameCollator.compare(String(a.name || "미등록"), String(b.name || "미등록"));
       return nameDifference || String(a.id).localeCompare(String(b.id));
     });
   };
@@ -2184,9 +2186,9 @@ const UserManagement = () => {
             {filtered.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</div>
             ) : (
-              <div className="max-w-full overflow-x-scroll [scrollbar-gutter:stable]">
+              <div className="max-h-[calc(100dvh-360px)] min-h-[280px] max-w-full overflow-auto [scrollbar-gutter:stable]">
                 <table className="w-full min-w-[1850px] border-collapse text-xs" aria-label="전체 이용자 목록">
-                  <thead className="sticky top-[220px] z-20 bg-muted/95 backdrop-blur xl:top-[168px]">
+                  <thead className="sticky top-0 z-20 bg-muted/95 backdrop-blur">
                     <tr className="border-b text-left">
                       {[
                         "번호", "대상자명", "상태", "성별", "나이", "연락처", "장애유형", "바우처구간", "기본시간",
