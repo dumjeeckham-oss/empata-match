@@ -1703,7 +1703,7 @@ const UserManagement = () => {
 
   return (
     <div>
-      <div className="sticky top-[108px] z-30 -mx-3 mb-6 flex flex-col items-start gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 sm:flex-row sm:items-center sm:justify-between xl:top-[104px]">
+      <div className="sticky top-0 z-30 -mx-3 mb-2 flex flex-col items-start gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="page-header mb-0">이용자 관리</h1>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>📥 업로드양식</Button>
@@ -2130,7 +2130,7 @@ const UserManagement = () => {
 
       <div className="space-y-6">
         <section className="min-w-0 space-y-4">
-          <Card className="sticky top-[220px] z-20 bg-card/95 backdrop-blur xl:top-[168px]">
+          <Card className="sticky top-[64px] z-20 bg-card/95 backdrop-blur">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
