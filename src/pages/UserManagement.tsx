@@ -1683,7 +1683,7 @@ const UserManagement = () => {
 
   return (
     <div>
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+      <div className="sticky top-[108px] z-30 -mx-3 mb-6 flex flex-col items-start gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 sm:flex-row sm:items-center sm:justify-between xl:top-[104px]">
         <h1 className="page-header mb-0">이용자 관리</h1>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>📥 업로드양식</Button>
@@ -2110,20 +2110,55 @@ const UserManagement = () => {
 
       <div className="space-y-6">
         <section className="min-w-0 space-y-4">
-          <Card className="sticky top-[108px] z-20 bg-card/95 backdrop-blur xl:top-24">
+          <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <Input placeholder="이름·연락처 또는 담당 활동지원사로 검색..." value={search} onChange={(e) => setSearch(e.target.value)} />
-              <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full overflow-x-auto">
-                <TabsList className="min-w-max">
-                  <TabsTrigger value="all">전체 {users.length}</TabsTrigger>
-                  <TabsTrigger value="서비스중">서비스중 {activeCount}</TabsTrigger>
-                  <TabsTrigger value="대기">대기 {waitingCount}</TabsTrigger>
-                  <TabsTrigger value="계약해지">계약해지 {terminatedCount}</TabsTrigger>
-                </TabsList>
-              </Tabs>
+            <CardContent className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.85fr)]">
+              <div className="min-w-0 space-y-4">
+                <Input placeholder="이름·연락처 또는 담당 활동지원사로 검색..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full overflow-x-auto">
+                  <TabsList className="min-w-max">
+                    <TabsTrigger value="all">전체 {users.length}</TabsTrigger>
+                    <TabsTrigger value="서비스중">서비스중 {activeCount}</TabsTrigger>
+                    <TabsTrigger value="대기">대기 {waitingCount}</TabsTrigger>
+                    <TabsTrigger value="계약해지">계약해지 {terminatedCount}</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+              <Card className="border-primary/20">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">이용자 현황 요약 대시보드</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                    <button type="button" onClick={() => openUserSummaryModal("contracts")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">3개월 신규 계약</p>
+                      <p className="text-2xl font-bold text-primary">{userSummary.recentContracts}</p>
+                    </button>
+                    <button type="button" onClick={() => openUserSummaryModal("terminations")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">3개월 서비스 해지</p>
+                      <p className="text-2xl font-bold text-destructive">{userSummary.recentTerminations}</p>
+                    </button>
+                    <button type="button" onClick={() => openUserSummaryModal("waiting")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">현재 대기자</p>
+                      <p className="text-2xl font-bold">{userSummary.waiting}</p>
+                    </button>
+                    <button type="button" onClick={() => openUserSummaryModal("handover")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">인계/변경</p>
+                      <p className="text-2xl font-bold text-primary">{userSummary.handoverEvents}</p>
+                    </button>
+                    <button type="button" onClick={() => openUserSummaryModal("counseling")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">이용자 상담</p>
+                      <p className="text-2xl font-bold">{userSummary.recentCounseling}</p>
+                    </button>
+                    <button type="button" onClick={() => openUserSummaryModal("counseling")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
+                      <p className="text-xs text-muted-foreground">미처리 상담</p>
+                      <p className="text-2xl font-bold text-destructive">{userSummary.unresolvedCounseling}</p>
+                    </button>
+                  </div>
+                </CardContent>
+              </Card>
             </CardContent>
           </Card>
 
@@ -2199,40 +2234,6 @@ const UserManagement = () => {
         </section>
 
         <aside className="space-y-4">
-          <Card className="border-primary/20">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">이용자 현황 요약 대시보드</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <button type="button" onClick={() => openUserSummaryModal("contracts")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">3개월 신규 계약</p>
-                  <p className="text-2xl font-bold text-primary">{userSummary.recentContracts}</p>
-                </button>
-                <button type="button" onClick={() => openUserSummaryModal("terminations")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">3개월 서비스 해지</p>
-                  <p className="text-2xl font-bold text-destructive">{userSummary.recentTerminations}</p>
-                </button>
-                <button type="button" onClick={() => openUserSummaryModal("waiting")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">현재 대기자</p>
-                  <p className="text-2xl font-bold">{userSummary.waiting}</p>
-                </button>
-                <button type="button" onClick={() => openUserSummaryModal("handover")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">인계/변경</p>
-                  <p className="text-2xl font-bold text-primary">{userSummary.handoverEvents}</p>
-                </button>
-                <button type="button" onClick={() => openUserSummaryModal("counseling")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">이용자 상담</p>
-                  <p className="text-2xl font-bold">{userSummary.recentCounseling}</p>
-                </button>
-                <button type="button" onClick={() => openUserSummaryModal("counseling")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
-                  <p className="text-xs text-muted-foreground">미처리 상담</p>
-                  <p className="text-2xl font-bold text-destructive">{userSummary.unresolvedCounseling}</p>
-                </button>
-              </div>
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">{summaryModal?.title || "선택된 현황 상세 명단"}</CardTitle>
