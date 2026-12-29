@@ -1010,6 +1010,11 @@ const WorkerManagement = () => {
       const matchStatus = statusFilter === "all" || status === statusFilter;
       const matchSupport = supportFilter === "all" || (w.supportTypes || []).includes(supportFilter);
       return matchSearch && matchStatus && matchSupport;
+    }).sort((a, b) => {
+      const statusOrder: Record<string, number> = { 근무중: 0, 대기: 1, 퇴사: 2 };
+      const statusDifference = (statusOrder[effectiveWorkerStatus(a)] ?? 99) - (statusOrder[effectiveWorkerStatus(b)] ?? 99);
+      if (statusDifference !== 0) return statusDifference;
+      return String(a.name || "").localeCompare(String(b.name || ""), "ko", { numeric: true, sensitivity: "base" });
     });
   };
 
@@ -1346,7 +1351,7 @@ const WorkerManagement = () => {
                   <Tabs value={supportFilter} onValueChange={setSupportFilter} className="w-full overflow-x-auto">
                     <TabsList className="min-w-max">
                       <TabsTrigger value="all" className="text-xs">전체</TabsTrigger>
-                      {SUPPORT_TYPES.map(t => (
+                      {SUPPORT_TYPES.filter((t) => t !== "목욕").map(t => (
                         <TabsTrigger key={t} value={t} className="text-xs">{t}</TabsTrigger>
                       ))}
                     </TabsList>
