@@ -2221,7 +2221,7 @@ const UserManagement = () => {
                           <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                             <div><span className="text-muted-foreground">성별/나이</span><p className="font-medium">{user.gender || "-"} / {user.age || "-"}</p></div>
                             <div><span className="text-muted-foreground">장애유형</span><p className="truncate font-medium" title={disability}>{disability}</p></div>
-                            <div><span className="text-muted-foreground">연락처</span><p className="font-medium text-primary">{formatUserContact(user)}</p></div>
+                            <div><span className="text-muted-foreground">연락처</span><p className="font-medium text-primary"><a href={`tel:${user.phone}`} className="inline-flex max-w-full items-center gap-1 hover:underline" onClick={(event) => event.stopPropagation()}><PhoneCall className="h-3 w-3 shrink-0" />{formatUserContact(user)}</a></p></div>
                             <div><span className="text-muted-foreground">바우처</span><p className="font-medium">{formatVoucherTier(user)} / {getVoucherBaseHours(user) + getAdditionalHours(user)}시간</p></div>
                             <div className="col-span-2"><span className="text-muted-foreground">담당 활동지원사</span><p className="truncate font-medium" title={helpers}>{helpers}</p></div>
                             <div className="col-span-2"><span className="text-muted-foreground">주소</span><p className="truncate font-medium" title={user.address || ""}>{user.address || "미등록"}</p></div>
