@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { RegistrationHandwriting } from "@/components/RegistrationHandwriting";
-import { StickySearch } from "@/components/StickySearch";
-import { registrationHandwritingApi } from "@/lib/registrationHandwritingApi";
 import { useCollection } from "@/hooks/useFirestore";
-import { type ServiceUser, type Worker, type CounselingRecord, type MatchingHistoryRecord, type HandoverDocument, type DocumentMatchingHistoryEntry, type MatchingHistoryReason, type WeeklySchedule, DISABILITY_TYPES, SUPPORT_TYPES, ENVIRONMENT_TAGS, VOUCHER_HOURS, TERMINATION_REASONS } from "@/types";
+import { CounselingHandwritingEntry } from "@/components/CounselingHandwritingEntry";
+import { type ServiceUser, type Worker, type CounselingRecord, type MatchingHistoryRecord, type HandoverDocument, type DocumentMatchingHistoryEntry, type MatchingHistoryReason, type WeeklySchedule, type ContractHistoryEntry, DISABILITY_TYPES, SUPPORT_TYPES, ENVIRONMENT_TAGS, VOUCHER_HOURS, TERMINATION_REASONS } from "@/types";
 import { geocodeAddress } from "@/lib/kakao";
 import { BulkUploadDialog } from "@/components/BulkUploadDialog";
 import { PartialUpdateDialog, partialParsers } from "@/components/PartialUpdateDialog";
@@ -24,13 +22,10 @@ import { deleteMatchingHistoryAndSync } from "@/lib/matchingHistorySync";
 import {
   buildHelperArraysFromIds,
   formatHelperList,
-  normalizeServiceUser,
   syncUserToWorkers,
 } from "@/lib/assignments";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
-import { DatePartsInput } from "@/components/DatePartsInput";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,28 +52,33 @@ import {
 } from "@/components/ui/alert-dialog";
 import * as XLSX from "xlsx";
 import { toast } from "@/hooks/use-toast";
-import { Trash2, PhoneCall, Edit3 } from "lucide-react";
-import { WeeklySchedulePicker, WEEKLY_SCHEDULE_COLORS } from "@/components/WeeklySchedulePicker";
-import { SearchableNameSelect } from "@/components/SearchableNameSelect";
-import { AddHistoricalPeriod } from "@/components/AddHistoricalPeriod";
-import { AddHistoricalMatch } from "@/components/AddHistoricalMatch";
-import { chronologicalPeriods } from "@/lib/historicalPeriods";
+import { Trash2, PhoneCall, Edit3, Search } from "lucide-react";
+import { WeeklySchedulePicker } from "@/components/WeeklySchedulePicker";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { getComparableDateValue, getFormattedDuration } from "@/lib/utils";
 import { isWithinRecentMonths } from "@/lib/dashboardStats";
-import { formatVoucherTier, parseVoucherIncomeType, preserveVoucherIncome, VOUCHER_INCOME_TYPES } from "@/lib/userVoucher";
+import { formatVoucherTier } from "@/lib/userVoucher";
 import { buildServiceProviderHistorySegments, getFirstServiceStartDate, isRecontractedUser } from "@/lib/serviceHistory";
 import { formatRequiredVoucherGap } from "@/lib/serviceHours";
 import { findAssignmentScheduleConflict, formatUserServiceScheduleOverview, getMissingAssignmentScheduleIds, hasServiceSchedule, updateAssignmentSchedule } from "@/lib/serviceSchedule";
 import { formatScheduleSummary } from "@/lib/workBoard";
 import { collapseHandoverDuplicateMatches } from "@/lib/handoverHistory";
-import { contractPeriodRevision, correctContractPeriod, ensureOpenContractHistory, getUserStatusBadgeClass, getWorkerStatusBadges, isWorkerRetired, prepareUserRecontract, prepareWorkerRehire } from "@/lib/statusLifecycle";
+import { appendContractTransition, ensureOpenContractHistory, formatPeriodHistory, getUserStatusBadgeClass, getWorkerStatusBadges, isWorkerRetired } from "@/lib/statusLifecycle";
 import { hasFailureWithoutSuccess, recordMatchingFailure, MATCHING_FAILURE_REASONS, MATCHING_FAILURE_SCORE_DELTA } from "@/lib/matchingFailure";
 import { useDuplicateNameCheck } from "@/hooks/useDuplicateNameCheck";
-import { collection, doc, getDocs, query, where, runTransaction, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { calculateAgeFromBirthDate, parseResidentNumber } from "@/lib/personIdentity";
-import { correctedPeriodLog, isValidServicePeriod } from "@/lib/servicePeriodCorrection";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 
 function normalizePhone(phone: string): string {
   return (phone || "").replace(/\D/g, "");
@@ -103,9 +103,8 @@ function effectiveUserStatus(user: ServiceUser): string {
 }
 
 const emptyUser: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
-  weeklySchedule: [],
 
-  name: "", age: 0, gender: "남성", phone: "", residentNumber: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherIncomeType: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, provinceAdditionalName: "", cityAdditionalHours: 0, cityAdditionalName: "",
+  name: "", age: 0, gender: "남성", phone: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
   requiredDays: "", requiredHours: "", supportTypes: [], environmentTags: [],
   familyMembers: "", address: "", preferredWorkerTraits: "", notes: "",
   contractStatus: "대기", serviceStartDate: "", resignationDate: "", guardianName: "", guardianRelation: "", guardianPhone: "",
@@ -197,7 +196,6 @@ const withBucheonAddressPrefix = (address: string): string => {
 };
 const USER_PARTIAL_UPDATE_FIELDS = [
   { key: "phone", label: "연락처", aliases: ["전화", "휴대폰", "새연락처"] },
-  { key: "residentNumber", label: "주민등록번호", aliases: ["주민번호", "주민등록번호", "RRN"] },
   { key: "isOwnPhone", label: "연락처본인", aliases: ["본인여부", "연락처본인여부", "본인"], parse: partialParsers.boolean },
   { key: "phoneOwnerRelation", label: "연락처관계", aliases: ["관계", "관계/소유자", "보호자관계"] },
   { key: "phoneOwnerName", label: "연락처소유자", aliases: ["연락처주체", "소유자", "보호자명"] },
@@ -205,7 +203,6 @@ const USER_PARTIAL_UPDATE_FIELDS = [
   { key: "age", label: "나이", aliases: ["연령", "만나이"], parse: partialParsers.number },
   { key: "disabilityType", label: "장애유형", aliases: ["장애", "장애명"] },
   { key: "voucherTier", label: "바우처구간", aliases: ["활동지원구간", "구간"], parse: partialParsers.number },
-  { key: "voucherIncomeType", label: "소득구간", aliases: ["소득유형", "소득구분", "소득등급"], parse: parseVoucherIncomeType },
   { key: "voucherTierLabel", label: "바우처구간명", aliases: ["직접입력구간", "구간명", "바우처구간명"] },
   { key: "voucherHours", label: "바우처시간", aliases: ["월바우처시간", "기본시간", "월지원시간"], parse: partialParsers.number },
   { key: "additionalHours", label: "추가시간", aliases: ["추가 시간", "부가시간"], parse: partialParsers.number },
@@ -239,19 +236,15 @@ const USER_PARTIAL_UPDATE_FIELDS = [
 ] as const;
 const USER_PREVIEW_COLUMNS: { key: FieldKey; label: string }[] = [
   { key: "name", label: "이름" },
-  { key: "residentNumber", label: "주민등록번호" },
   { key: "gender", label: "성별" },
   { key: "phone", label: "연락처" },
   { key: "age", label: "나이" },
   { key: "disabilityType", label: "장애유형" },
-  { key: "voucherTier", label: "바우처구간" },
-  { key: "voucherIncomeType", label: "소득구간" },
   { key: "address", label: "주소" },
   { key: "assignedHelperName", label: "담당지원사" },
   { key: "assignedHelperPhone", label: "담당지원사연락처" },
   { key: "contractStatus", label: "계약상태" },
   { key: "terminationReason", label: "중단사유" },
-  { key: "smoking", label: "흡연" },
 ];
 
 const UserManagement = () => {
@@ -270,49 +263,23 @@ const UserManagement = () => {
   const handoverDocs = handoverDocsRaw || [];
 
   const [form, setForm] = useState(emptyUser);
-  const [registrationDraftId, setRegistrationDraftId] = useState(() => crypto.randomUUID());
   const [ageInput, setAgeInput] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<(ServiceUser & { id: string }) | null>(null);
-  const [contractPeriodEdit, setContractPeriodEdit] = useState<{ userId: string; index: number; start: string; end: string } | null>(null);
-  const [contractPeriodSaving, setContractPeriodSaving] = useState(false);
   const [terminationFlowTarget, setTerminationFlowTarget] = useState<(ServiceUser & { id: string }) | null>(null);
   const [expandedCounselId, setExpandedCounselId] = useState<string | null>(null);
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
   const [matchHistoryForm, setMatchHistoryForm] = useState<{type: string; workerId: string; workerName: string; workerPhone: string; date: string; endDate: string; attemptDate: string; attemptResult: string; failureReason: string; reason: MatchingHistoryReason; reasonDetail: string; notes: string; serviceSchedule: WeeklySchedule[]} | null>(null);
   const [editingMatchHistoryId, setEditingMatchHistoryId] = useState<string | null>(null);
   const [matchHistoryDialogOpen, setMatchHistoryDialogOpen] = useState(false);
+  const [isMatchWorkerSearchOpen, setIsMatchWorkerSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [geocoding, setGeocoding] = useState(false);
   const [isCustomVoucher, setIsCustomVoucher] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<(ServiceUser & { id: string }) | null>(null);
   const [quickWorkerOpen, setQuickWorkerOpen] = useState(false);
-
-  const handleResidentNumberChange = (residentNumber: string) => {
-    const details = parseResidentNumber(residentNumber);
-    setForm((current) => details
-      ? { ...current, residentNumber, birthDate: details.birthDate, gender: details.gender, age: details.age }
-      : { ...current, residentNumber });
-    if (details) setAgeInput(String(details.age));
-  };
-
-  const handleBirthDateChange = (birthDate: string) => {
-    const age = calculateAgeFromBirthDate(birthDate);
-    setForm((current) => ({ ...current, birthDate, age }));
-    setAgeInput(age > 0 ? String(age) : "");
-  };
-
-  useEffect(() => {
-    const details = parseResidentNumber(form.residentNumber || "");
-    if (!details) return;
-    setForm((current) => {
-      if (current.birthDate === details.birthDate && current.gender === details.gender && current.age === details.age) return current;
-      return { ...current, birthDate: details.birthDate, gender: details.gender, age: details.age };
-    });
-    setAgeInput(String(details.age));
-  }, [form.residentNumber]);
   const [quickWorkerForm, setQuickWorkerForm] = useState<Omit<Worker, "id" | "createdAt" | "updatedAt">>({
     name: "",
     age: 0,
@@ -395,8 +362,6 @@ const UserManagement = () => {
   const [cleanupTarget, setCleanupTarget] = useState<(ServiceUser & { id: string }) | null>(null);
   const [cleanupActions, setCleanupActions] = useState<Record<string, MultiMatchCleanupAction>>({});
   const [matchingPeriodDrafts, setMatchingPeriodDrafts] = useState<Record<string, MatchingPeriodDraft>>({});
-  const [periodEdit, setPeriodEdit] = useState<{ userId: string; entry: DocumentMatchingHistoryEntry; start: string; end: string } | null>(null);
-  const [periodSaving, setPeriodSaving] = useState(false);
   const [workerServiceEndMigrationDone, setWorkerServiceEndMigrationDone] = useState(false);
   const [serviceCloseTarget, setServiceCloseTarget] = useState<{ user: ServiceUser & { id: string }; entry: DocumentMatchingHistoryEntry } | null>(null);
   const [serviceCloseForm, setServiceCloseForm] = useState<{ endDate: string; workerStatus: "대기" | "퇴사"; reason: MatchingHistoryReason; reasonDetail: string }>({
@@ -412,9 +377,8 @@ const UserManagement = () => {
     nextWorkerId?: string;
   } | null>(null);
   const [summaryModal, setSummaryModal] = useState<{
-    kind: "contracts" | "terminations" | "waiting" | "handover" | "counseling";
     title: string;
-    rows: Array<{ id: string; name: string; date: string; dateLabel?: string; status: string; note: string; userId?: string }>;
+    rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string }>;
   } | null>(null);
 
 
@@ -553,10 +517,6 @@ const UserManagement = () => {
   };
 
   const handleSave = async () => {
-    if (document.querySelector('[data-date-invalid="true"]')) {
-      toast({ title: "날짜를 확인해주세요", description: "연도, 월, 일을 모두 올바르게 입력하거나 날짜를 비워주세요.", variant: "destructive" });
-      return;
-    }
     if (!form.name || !form.phone) {
       const fieldId = !form.name ? "user-name" : "user-phone";
       const field = document.getElementById(fieldId);
@@ -573,23 +533,18 @@ const UserManagement = () => {
       });
       return;
     }
+    const existingBeforeSave = editingId ? users.find((user) => user.id === editingId) : undefined;
+    const endDateRequiredStatuses = ["대기", "계약해지", "타기관 계약"];
+    if (existingBeforeSave && effectiveUserStatus(existingBeforeSave) === "서비스중" && endDateRequiredStatuses.includes(form.contractStatus) && !form.resignationDate) {
+      toast({ title: "서비스 종료일을 입력해주세요", description: "서비스중에서 상태를 변경할 때는 종료날짜가 필요합니다.", variant: "destructive" });
+      return;
+    }
     if (!form.lat && form.address) await handleGeocode();
 
 
     const uniqueHelperIds = Array.from(new Set(form.assignedHelperIds || []));
-    const isActiveAssignment = uniqueHelperIds.length > 0 && !["계약해지", "타기관 계약", "보류"].includes(form.contractStatus) && !form.terminationReason?.trim();
-    if (isActiveAssignment && !form.receiptDate?.trim()) {
-      toast({ title: "최초 접수일이 필요합니다", description: "담당 활동지원사를 배정해 서비스중으로 저장하려면 최초 접수일을 입력해주세요.", variant: "destructive" });
-      document.querySelector('[role="group"][aria-label="최초 접수일"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    if (isActiveAssignment && !form.serviceStartDate?.trim()) {
-      toast({ title: "최초 서비스제공일이 필요합니다", description: "담당 활동지원사와 서비스 시작일을 확인해 입력해주세요.", variant: "destructive" });
-      document.querySelector('[role="group"][aria-label="최초 서비스제공일"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
     const assignmentSchedules = { ...(form.assignmentSchedules || {}) };
-    if (uniqueHelperIds.length === 1 && hasServiceSchedule(form.weeklySchedule)) {
+    if (uniqueHelperIds.length === 1 && !hasServiceSchedule(assignmentSchedules[uniqueHelperIds[0]]) && hasServiceSchedule(form.weeklySchedule)) {
       assignmentSchedules[uniqueHelperIds[0]] = form.weeklySchedule || [];
     }
     const missingScheduleIds = getMissingAssignmentScheduleIds(uniqueHelperIds, assignmentSchedules);
@@ -621,10 +576,6 @@ const UserManagement = () => {
       assignedHelperNames: arrays.names,
       assignedHelperPhones: arrays.phones,
       assignmentSchedules: Object.fromEntries(uniqueHelperIds.map((id) => [id, assignmentSchedules[id] || []])),
-      matchingHistory: (form.matchingHistory || []).map((entry) => {
-        const currentSchedule = !entry.serviceEndDate ? assignmentSchedules[entry.workerId] : undefined;
-        return currentSchedule ? { ...entry, serviceSchedule: currentSchedule, updatedAt: new Date().toISOString() } : entry;
-      }),
       txtUSex: form.gender,
       txtUMemostop: form.terminationReason,
       receiptDate: form.receiptDate || new Date().toISOString().slice(0, 10),
@@ -638,7 +589,7 @@ const UserManagement = () => {
     if (payload.contractStatus === "계약해지") {
       payload.txtUMemostop = payload.terminationReason;
       payload.resignationDate = payload.resignationDate || new Date().toISOString().slice(0, 10);
-    } else if (payload.contractStatus === "타기관 계약" || payload.contractStatus === "보류") {
+    } else if (payload.contractStatus === "대기" || payload.contractStatus === "타기관 계약" || payload.contractStatus === "보류") {
       // 그대로 유지
     } else if (payload.terminationReason?.trim()) {
       payload.contractStatus = "계약해지";
@@ -658,30 +609,6 @@ const UserManagement = () => {
       }
     }
     const existingUser = editingId ? users.find((user) => user.id === editingId) : undefined;
-    if (payload.contractStatus === "계약해지" && payload.serviceStartDate && payload.resignationDate && payload.serviceStartDate > payload.resignationDate) {
-      toast({ title: "계약 날짜를 확인해주세요", description: "계약 시작일은 종료일보다 늦을 수 없습니다. 상세정보의 계약 이력에서 기간을 수정해주세요.", variant: "destructive" });
-      return;
-    }
-    if (existingUser && (payload.serviceStartDate !== existingUser.serviceStartDate || (payload.contractStatus === "계약해지" && payload.resignationDate !== existingUser.resignationDate))) {
-      const history = existingUser.contractHistory || [];
-      const candidates = history.map((entry, index) => (!entry.endDate && existingUser.contractStatus === "서비스중") || (existingUser.contractStatus === "계약해지" && entry.endDate === existingUser.resignationDate) ? index : -1).filter((index) => index >= 0);
-      if (history.length && candidates.length !== 1) {
-        toast({ title: "계약 이력을 확인해주세요", description: "수정할 계약 기간을 하나로 확인할 수 없습니다. 상세정보의 계약 이력을 먼저 확인해주세요.", variant: "destructive" });
-        return;
-      }
-      if (history.length || existingUser.contractStatus === "계약해지" || existingUser.contractStatus === "서비스중") {
-        try { Object.assign(payload, correctContractPeriod(existingUser, candidates[0] ?? 0, payload.serviceStartDate || "", payload.contractStatus === "계약해지" ? payload.resignationDate || "" : "")); }
-        catch (error) { toast({ title: "계약 날짜를 확인해주세요", description: error instanceof Error ? error.message : "계약 이력을 확인해주세요.", variant: "destructive" }); return; }
-      }
-    }
-    const addedForRecontract = existingUser && effectiveUserStatus(existingUser) === "계약해지" && arrays.ids.length > 0;
-    if (existingUser && addedForRecontract) {
-      const today = new Date().toISOString().slice(0, 10);
-      const startDate = form.serviceStartDate && form.serviceStartDate !== existingUser.serviceStartDate && form.serviceStartDate >= existingUser.resignationDate ? form.serviceStartDate : today;
-      if (!window.confirm(`계약해지된 이용자입니다. ${startDate}부터 재계약하고 활동지원사를 배정하시겠습니까? 기존 계약 종료 이력은 보존됩니다.`)) return;
-      try { Object.assign(payload, prepareUserRecontract(existingUser, startDate)); }
-      catch (error) { toast({ title: "재계약 날짜를 확인해주세요", description: error instanceof Error ? error.message : "계약 이력을 확인해주세요.", variant: "destructive" }); return; }
-    }
     if (existingUser && payload.contractStatus === "계약해지" && effectiveUserStatus(existingUser) !== "계약해지") {
       setDialogOpen(false);
       setTerminationFlowTarget(existingUser);
@@ -692,6 +619,21 @@ const UserManagement = () => {
       return;
     }
     payload.contractHistory = ensureOpenContractHistory(payload as ServiceUser);
+    if (
+      existingBeforeSave &&
+      effectiveUserStatus(existingBeforeSave) === "서비스중" &&
+      payload.resignationDate &&
+      ["대기", "계약해지", "타기관 계약"].includes(payload.contractStatus)
+    ) {
+      payload.contractHistory = appendContractTransition(
+        { ...existingBeforeSave, ...payload } as ServiceUser,
+        payload.resignationDate,
+        payload.contractStatus === "대기" ? "대기" : "계약해지",
+        payload.contractStatus === "타기관 계약"
+          ? "타기관 계약"
+          : payload.terminationReason || "상태 변경",
+      );
+    }
 
     const prevHelperIds = editingId
       ? users.find((u) => u.id === editingId)?.assignedHelperIds ?? []
@@ -766,37 +708,12 @@ const UserManagement = () => {
         setPendingOverwrite({ existingId: existing.id, payload });
         return;
       }
-      const ref = await registrationHandwritingApi.register("이용자", registrationDraftId, payload as Record<string, unknown>);
+      const ref = await add(payload as Omit<ServiceUser, "id">);
       savedId = ref.id;
       toast({ title: "등록 완료" });
     }
     if (savedId) {
       await syncUserToWorkers(savedId, payload, workers, prevHelperIds, updateWorker);
-      const currentEntriesByWorker = new Map<string, DocumentMatchingHistoryEntry>();
-      for (const entry of [...getDocumentMatchingEntries({ ...payload, id: savedId } as ServiceUser & { id: string })]
-        .filter((item) => !item.serviceEndDate && arrays.ids.includes(item.workerId))
-        .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)))) {
-        if (!currentEntriesByWorker.has(entry.workerId)) currentEntriesByWorker.set(entry.workerId, entry);
-      }
-      const matchingScheduleUpdates = [...currentEntriesByWorker.entries()].flatMap(([workerId, entry]) => {
-        const serviceSchedule = payload.assignmentSchedules?.[workerId];
-        if (!serviceSchedule) return [];
-        const candidates = matchingLogs.filter((record) => record.userId === savedId && record.workerId === workerId && record.type === "매칭" && !record.endDate);
-        const startDateMatches = candidates.filter((record) => record.date === entry.serviceStartDate);
-        const targets = startDateMatches.length ? startDateMatches : [...candidates].sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date))).slice(0, 1);
-        return targets.filter((record) => record.id).map((record) => updateMatchingHistory(record.id!, { serviceSchedule }));
-      });
-      await Promise.all(matchingScheduleUpdates);
-      if (isActiveAssignment) {
-        for (const workerId of arrays.ids) {
-          const worker = workers.find((item) => item.id === workerId);
-          if (!worker) continue;
-          const workerPatch: Partial<Worker> = { contractStatus: "근무중", serviceEndDate: null, waitingForMatch: false };
-          if (!worker.serviceStartDate?.trim()) workerPatch.serviceStartDate = payload.serviceStartDate;
-          await updateWorker(workerId, workerPatch);
-          Object.assign(worker, workerPatch);
-        }
-      }
       // 매칭 히스토리 자동 기록
       const prevSet = new Set(prevHelperIds);
       const nextSet = new Set(payload.assignedHelperIds || []);
@@ -871,10 +788,6 @@ const UserManagement = () => {
     const arrays = buildHelperArraysFromIds(activeAddedIds, workers);
     const handoverUser = users.find((u) => u.id === handoverGate.userId);
     const handoverBaseHistory = handoverUser ? getDocumentMatchingEntries(handoverUser) : [];
-    if (handoverBaseHistory.some((entry) => handoverGate.prevHelperIds.includes(entry.workerId) && entry.serviceStartDate && handoverEndDate < entry.serviceStartDate)) {
-      toast({ title: "서비스 종료일을 확인해주세요", description: "종료일은 시작일보다 빠를 수 없습니다.", variant: "destructive" });
-      return;
-    }
     const startDateForHandover = handoverGate.payload.serviceStartDate || new Date().toISOString().slice(0, 10);
     const handoverHistoryByWorker = new Map<string, DocumentMatchingHistoryEntry>();
     for (const entry of handoverBaseHistory) {
@@ -1002,11 +915,6 @@ const UserManagement = () => {
       toast({ title: "서비스 종료일을 입력해주세요", variant: "destructive" });
       return;
     }
-    const existingPeriod = getDocumentMatchingEntries(cleanupTarget).find((entry) => entry.workerId === workerId && !entry.serviceEndDate);
-    if (existingPeriod?.serviceStartDate && action.endDate < existingPeriod.serviceStartDate) {
-      toast({ title: "서비스 종료일을 확인해주세요", description: "종료일은 시작일보다 빠를 수 없습니다.", variant: "destructive" });
-      return;
-    }
 
     const nextIds = (cleanupTarget.assignedHelperIds || []).filter((id) => id !== workerId);
     const arrays = buildHelperArraysFromIds(nextIds, workers);
@@ -1048,7 +956,7 @@ const UserManagement = () => {
     setPendingOverwrite(null);
     if (!proceed) {
       // create new record instead of overwriting
-      const ref = await registrationHandwritingApi.register("이용자", registrationDraftId, payload as Record<string, unknown>);
+      const ref = await add(payload as Omit<ServiceUser, "id">);
       toast({ title: "신규 등록 완료 (덮어쓰기 거부)" });
       if (ref?.id) {
         await syncUserToWorkers(ref.id, payload, workers, [], updateWorker);
@@ -1187,11 +1095,9 @@ const UserManagement = () => {
         const payload = await geocodeIfNeeded(item);
         const existing = users.find((u) => makeUniqueKey(u.name, u.phone, getIdentityFallbackContext(u as any)) === itemKey);
         if (existing?.id) {
-          // 이전 업로드 양식의 빈 소득구간은 기존 값을 지우지 않는다.
-          const updatePayload = { ...payload, voucherIncomeType: preserveVoucherIncome(payload.voucherIncomeType, existing.voucherIncomeType) };
-          await update(existing.id, updatePayload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">);
+          await update(existing.id, payload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">);
           updated += 1;
-          await syncUserToWorkers(existing.id, updatePayload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">, workers, existing.assignedHelperIds ?? [], updateWorker);
+          await syncUserToWorkers(existing.id, payload as Omit<ServiceUser, "id" | "createdAt" | "updatedAt">, workers, existing.assignedHelperIds ?? [], updateWorker);
         } else {
           const ref = await add(payload as Omit<ServiceUser, "id">);
           inserted += 1;
@@ -1215,9 +1121,6 @@ const UserManagement = () => {
       return rowsToEntities(sheet, (row, headerMap) => {
         const entity = rowToServiceUser(row, headerMap, workers);
         if (!entity.name && !entity.phone) return null;
-        if (entity.voucherIncomeType && users.some((user) => makeUniqueKey(user.name, user.phone, getIdentityFallbackContext(user as any)) === makeUniqueKey(entity.name, entity.phone, getIdentityFallbackContext(entity as any)))) {
-          throw new Error("기존 이용자의 소득구간은 다른 정보가 덮어쓰이지 않도록 ‘일괄 정보 업데이트 (Excel/CSV)’에서 입력해주세요.");
-        }
         return entity;
       });
     } catch (e: any) {
@@ -1235,19 +1138,15 @@ const UserManagement = () => {
   const getUserPreviewValue = (item: Omit<ServiceUser, "id">, key: FieldKey): string => {
     const map: Record<string, string | number> = {
       name: item.name,
-      residentNumber: item.residentNumber || "",
       gender: item.gender,
       phone: item.phone,
       age: item.age,
       disabilityType: item.disabilityType,
-      voucherTier: item.voucherTier,
-      voucherIncomeType: item.voucherIncomeType || "",
       address: item.address,
       assignedHelperName: item.assignedHelperNames?.join(", "),
       assignedHelperPhone: item.assignedHelperPhones?.join(", "),
       contractStatus: item.contractStatus,
       terminationReason: item.terminationReason,
-      smoking: item.environmentTags?.includes("흡연") ? "예" : "아니오",
     };
     return String(map[key] ?? "");
   };
@@ -1340,12 +1239,6 @@ const UserManagement = () => {
   };
 
 
-  const getAllMatchingEntries = (user: ServiceUser & { id: string }): DocumentMatchingHistoryEntry[] => {
-    const stored = (user.matchingHistory || []).map((entry) => ({ ...entry, serviceEndDate: entry.serviceEndDate ?? null, workerName: entry.workerName || workers.find((worker) => worker.id === entry.workerId)?.name || "", workerPhone: entry.workerPhone || workers.find((worker) => worker.id === entry.workerId)?.phone || "" }));
-    const derived = getDocumentMatchingEntries(user).filter((entry) => !stored.some((item) => item.workerId === entry.workerId));
-    return [...stored, ...derived];
-  };
-
   const getCurrentMatchingEntry = (user: ServiceUser & { id: string }): DocumentMatchingHistoryEntry | null => {
     const active = getDocumentMatchingEntries(user)
       .filter((entry) => entry.serviceEndDate === null || entry.serviceEndDate === "")
@@ -1360,9 +1253,39 @@ const UserManagement = () => {
     return last4 ? `${current.workerName}(${last4})` : current.workerName;
   };
 
+  const getUniqueEntriesByWorker = (entries: DocumentMatchingHistoryEntry[]) => {
+    const byWorker = new Map<string, DocumentMatchingHistoryEntry>();
+    for (const entry of entries) {
+      if (!entry.workerId) continue;
+      const previous = byWorker.get(entry.workerId);
+      if (!previous || getComparableDateValue(entry.serviceStartDate).localeCompare(getComparableDateValue(previous.serviceStartDate)) >= 0) {
+        byWorker.set(entry.workerId, entry);
+      }
+    }
+    return Array.from(byWorker.values());
+  };
+
+  const formatUserContractPeriods = (user: ServiceUser & { id: string }): string => {
+    const fallback: ContractHistoryEntry[] = [{
+      id: "fallback-" + user.id,
+      startDate: user.serviceStartDate || user.receiptDate,
+      endDate: user.resignationDate || null,
+      status: effectiveUserStatus(user) === "서비스중"
+        ? "서비스중"
+        : effectiveUserStatus(user) === "계약해지"
+          ? "계약해지"
+          : "대기",
+      reason: user.terminationReason || user.txtUMemostop,
+    }];
+    const history = user.contractHistory?.length ? user.contractHistory : fallback;
+    return formatPeriodHistory(
+      ensureOpenContractHistory({ ...user, contractHistory: history }),
+      "서비스중",
+    ).join(" · ");
+  };
   const renderHelperHistory = (user: ServiceUser & { id: string }) => {
     const segments = buildServiceProviderHistorySegments(
-      getAllMatchingEntries(user),
+      getUniqueEntriesByWorker(getDocumentMatchingEntries(user)),
     );
     if (!segments.length) return <span>없음</span>;
     return (
@@ -1414,12 +1337,6 @@ const UserManagement = () => {
     });
   };
 
-  const openSuccessorHandover = (user: ServiceUser & { id: string }, entry: DocumentMatchingHistoryEntry) => {
-    if (!entry.workerId || !entry.serviceEndDate) return;
-    const query = new URLSearchParams({ userId: user.id, oldWorkerId: entry.workerId, endDate: entry.serviceEndDate });
-    navigate(`/handover/new?${query.toString()}`);
-  };
-
   const finalizeServiceClose = async () => {
     if (!serviceCloseTarget) return;
     if (!serviceCloseForm.endDate) {
@@ -1427,10 +1344,6 @@ const UserManagement = () => {
       return;
     }
     const { user, entry } = serviceCloseTarget;
-    if (entry.serviceStartDate && serviceCloseForm.endDate < entry.serviceStartDate) {
-      toast({ title: "서비스 종료일을 확인해주세요", description: "종료일은 시작일보다 빠를 수 없습니다.", variant: "destructive" });
-      return;
-    }
     const worker = workers.find((w) => w.id === entry.workerId);
     if (!worker) return;
 
@@ -1503,195 +1416,13 @@ const UserManagement = () => {
     });
     toast({ title: "서비스 종료/교체 처리 완료", description: `${worker.name} 지원사를 현재 담당에서 제외했습니다.` });
   };
-  const showPeriodError = (title: string, description: string, targetId: string) => {
-    const showTarget = () => {
-      const target = document.getElementById(targetId);
-      if (!target) return;
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-      target.classList.add("ring-2", "ring-red-500", "ring-offset-2", "rounded-md");
-      target.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
-      window.setTimeout(() => target.classList.remove("ring-2", "ring-red-500", "ring-offset-2", "rounded-md"), 5000);
-    };
-    toast({
-      title, description, variant: "destructive", className: "cursor-pointer",
-      onClick: (event) => { if (!(event.target instanceof Element) || !event.target.closest("button")) showTarget(); },
-      action: <ToastAction altText="수정할 위치 보기" onClick={showTarget}>위치 보기</ToastAction>,
-    });
-  };
-  const savePeriodCorrection = async () => {
-    if (!periodEdit || periodSaving) return;
-    const { userId, entry, start, end } = periodEdit;
-    if (!isValidServicePeriod(start, end)) {
-      showPeriodError("서비스 기간을 확인해주세요", "시작일을 입력하고 종료일이 시작일보다 빠르지 않도록 해주세요.", "matching-period-editor");
-      return;
-    }
-    setPeriodSaving(true);
-    try {
-      const matches = await getDocs(query(collection(db, MATCHING_HISTORY_COLLECTION), where("userId", "==", userId)));
-      const relevant = matches.docs.filter((snapshot) => {
-        const log = snapshot.data();
-        return log.periodCorrectionVoided !== true && log.workerId === entry.workerId && (log.type === "매칭" || log.type === "해제") && log.date === entry.serviceStartDate;
-      });
-      const matching = relevant.filter((snapshot) => snapshot.data().type === "매칭");
-      const closing = relevant.filter((snapshot) => snapshot.data().type === "해제");
-      const ambiguousClosing = entry.serviceEndDate && matches.docs.some((snapshot) => {
-        const log = snapshot.data();
-        return log.periodCorrectionVoided !== true && log.workerId === entry.workerId && log.type === "해제" && log.endDate === entry.serviceEndDate && log.date !== entry.serviceStartDate;
-      });
-      if (matching.length > 1 || closing.length > 1 || relevant.length === 0 || ambiguousClosing || (entry.serviceEndDate && closing.some((snapshot) => snapshot.data().endDate && snapshot.data().endDate !== entry.serviceEndDate))) {
-        throw new Error("연결된 매칭 이력을 하나의 기간으로 확인할 수 없습니다. 이력 목록을 확인해주세요.");
-      }
-      const userRef = doc(db, USERS_COLLECTION, userId);
-      const workerRef = doc(db, WORKERS_COLLECTION, entry.workerId);
-      const savedUserPatch = await runTransaction(db, async (transaction) => {
-        const [userSnapshot, workerSnapshot, ...logSnapshots] = await Promise.all([
-          transaction.get(userRef), transaction.get(workerRef), ...relevant.map((snapshot) => transaction.get(snapshot.ref)),
-        ]);
-        if (!userSnapshot.exists() || !workerSnapshot.exists()) throw new Error("이용자 또는 활동지원사 정보를 찾을 수 없습니다.");
-        if (logSnapshots.some((snapshot, index) => !snapshot.exists() || snapshot.data()?.date !== relevant[index].data().date || snapshot.data()?.endDate !== relevant[index].data().endDate)) throw new Error("이력이 다른 곳에서 변경되었습니다. 새로고침 후 다시 시도해주세요.");
-        const history = Array.isArray(userSnapshot.data().matchingHistory) ? userSnapshot.data().matchingHistory as DocumentMatchingHistoryEntry[] : [];
-        const indices = history.map((item, index) => item.workerId === entry.workerId && item.serviceStartDate === entry.serviceStartDate ? index : -1).filter((index) => index >= 0);
-        if (indices.length > 1) throw new Error("같은 기간의 이력이 여러 개여서 자동 수정할 수 없습니다.");
-        const nextEntry = { ...(indices.length ? history[indices[0]] : entry), serviceStartDate: start, serviceEndDate: end || null, updatedAt: new Date().toISOString() };
-        const nextHistory = indices.length ? history.map((item, index) => index === indices[0] ? nextEntry : item) : [...history, nextEntry];
-        const workerHistory = Array.isArray(workerSnapshot.data().matchingHistory) ? workerSnapshot.data().matchingHistory as DocumentMatchingHistoryEntry[] : [];
-        const workerEntries = workerHistory.filter((item) => item.id === entry.id && item.serviceStartDate === entry.serviceStartDate);
-        if (workerEntries.length > 1) throw new Error("활동지원사 이력에 같은 기록이 여러 개여서 자동 수정할 수 없습니다.");
-        const userData = userSnapshot.data() as ServiceUser;
-        const workerData = workerSnapshot.data() as Worker;
-        const wasActive = !entry.serviceEndDate;
-        const isActive = !end;
-        const userPatch: Record<string, unknown> = { matchingHistory: nextHistory, updatedAt: serverTimestamp() };
-        const workerPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-        if (wasActive !== isActive) {
-          const helperIds = [...(userData.assignedHelperIds || userData.assigned_workers || [])];
-          const userIds = [...(workerData.assignedUserIds || workerData.assigned_users || [])];
-          const helperNames = [...(userData.assignedHelperNames || [])];
-          const helperPhones = [...(userData.assignedHelperPhones || [])];
-          const userNames = [...(workerData.assignedUserNames || [])];
-          const userPhones = [...(workerData.assignedUserPhones || [])];
-          const helperIndex = helperIds.indexOf(entry.workerId);
-          const userIndex = userIds.indexOf(userId);
-          if ((helperIndex >= 0) !== (userIndex >= 0) || (isActive && helperIndex >= 0) || (!isActive && helperIndex < 0)) throw new Error("현재 배정 정보와 기간 이력이 일치하지 않습니다. 담당 배정을 먼저 확인해주세요.");
-          while (helperNames.length < helperIds.length) helperNames.push("");
-          while (helperPhones.length < helperIds.length) helperPhones.push("");
-          while (userNames.length < userIds.length) userNames.push("");
-          while (userPhones.length < userIds.length) userPhones.push("");
-          if (isActive) {
-            if (isWorkerRetired(workerData) || ["계약해지", "타기관 계약", "보류"].includes(userData.contractStatus)) throw new Error("퇴사 지원사 또는 종결·보류 이용자는 바로 재배정할 수 없습니다. 상태를 먼저 확인해주세요.");
-            const nextIds = Array.from(new Set([...helperIds, entry.workerId]));
-            const schedules = { ...(userData.assignmentSchedules || {}), [entry.workerId]: entry.serviceSchedule || userData.assignmentSchedules?.[entry.workerId] || [] };
-            if (nextIds.length > 1 && (getMissingAssignmentScheduleIds(nextIds, schedules).length || findAssignmentScheduleConflict(nextIds, schedules))) throw new Error("담당 지원사의 서비스 시간 누락 또는 중복이 있습니다. 시간표를 먼저 확인해주세요.");
-            if (helperIndex < 0) { helperIds.push(entry.workerId); helperNames.push(workerData.name || entry.workerName); helperPhones.push(workerData.phone || entry.workerPhone); }
-            if (userIndex < 0) { userIds.push(userId); userNames.push(userData.name || ""); userPhones.push(userData.phone || ""); }
-            userPatch.assignmentSchedules = schedules;
-          } else {
-            if (helperIndex >= 0) { helperIds.splice(helperIndex, 1); helperNames.splice(helperIndex, 1); helperPhones.splice(helperIndex, 1); }
-            if (userIndex >= 0) { userIds.splice(userIndex, 1); userNames.splice(userIndex, 1); userPhones.splice(userIndex, 1); }
-            const schedules = { ...(userData.assignmentSchedules || {}) };
-            delete schedules[entry.workerId];
-            userPatch.assignmentSchedules = schedules;
-          }
-          Object.assign(userPatch, { assignedHelperIds: helperIds, assigned_workers: helperIds, assignedHelperNames: helperNames, assignedHelperPhones: helperPhones });
-          if (!["계약해지", "타기관 계약", "보류"].includes(userData.contractStatus)) userPatch.contractStatus = helperIds.length ? "서비스중" : "대기";
-          Object.assign(workerPatch, { assignedUserIds: userIds, assigned_users: userIds, assignedUserNames: userNames, assignedUserPhones: userPhones });
-          if (!isWorkerRetired(workerData)) Object.assign(workerPatch, { contractStatus: userIds.length ? "근무중" : "대기", waitingForMatch: userIds.length === 0, serviceEndDate: userIds.length ? null : end || null });
-        }
-        if (workerEntries.length === 1) workerPatch.matchingHistory = workerHistory.map((item) => item === workerEntries[0] ? { ...item, serviceStartDate: start, serviceEndDate: end || null, updatedAt: nextEntry.updatedAt } : item);
-        transaction.update(userRef, userPatch);
-        if (Object.keys(workerPatch).length > 1) transaction.update(workerRef, workerPatch);
-        for (const snapshot of logSnapshots) {
-          const log = snapshot.data()!;
-          transaction.update(snapshot.ref, { ...correctedPeriodLog(log.type, start, end, matching.length > 0, closing.length > 0, log.endDate), updatedAt: serverTimestamp() });
-        }
-        return { ...userPatch, updatedAt: undefined } as Partial<ServiceUser>;
-      });
-      setDetailTarget((current) => current?.id === userId ? { ...current, ...savedUserPatch } : current);
-      if (editingId === userId) setForm((current) => ({ ...current, ...savedUserPatch }));
-      setPeriodEdit(null);
-      toast({ title: "서비스 기간 수정 완료", description: "이용자와 활동지원사의 공통 매칭 이력에 반영했습니다." });
-    } catch (error) {
-      showPeriodError("서비스 기간을 수정하지 못했습니다", error instanceof Error ? error.message : "다시 시도해주세요.", "matching-period-editor");
-    } finally {
-      setPeriodSaving(false);
-    }
-  };
-
-  const cancelMatchingRegistration = async (user: ServiceUser & { id: string }, entry: DocumentMatchingHistoryEntry) => {
-    if (periodSaving) return;
-    if (!window.confirm(`${entry.workerName || "활동지원사"}의 ${entry.serviceStartDate || "시작일 미등록"} 매칭 등록을 취소하시겠습니까?\n이용자와 활동지원사 양쪽에서 해당 연결을 정리합니다. 활동지원사와 이용자 자체는 삭제되지 않습니다.`)) return;
-    setPeriodSaving(true);
-    try {
-      const result = await getDocs(query(collection(db, MATCHING_HISTORY_COLLECTION), where("userId", "==", user.id)));
-      const related = result.docs.filter((snapshot) => {
-        const data = snapshot.data();
-        return data.periodCorrectionVoided !== true && data.workerId === entry.workerId && (data.type === "매칭" || data.type === "해제") && data.date === entry.serviceStartDate;
-      });
-      if (related.length > 2 || related.filter((item) => item.data().type === "매칭").length > 1 || related.filter((item) => item.data().type === "해제").length > 1) throw new Error("동일한 기간의 매칭 이력이 여러 개여서 자동 취소할 수 없습니다.");
-      const userRef = doc(db, USERS_COLLECTION, user.id);
-      const workerRef = doc(db, WORKERS_COLLECTION, entry.workerId);
-      const patch = await runTransaction(db, async (transaction) => {
-        const [userDoc, workerDoc, ...logs] = await Promise.all([transaction.get(userRef), transaction.get(workerRef), ...related.map((item) => transaction.get(item.ref))]);
-        if (!userDoc.exists() || !workerDoc.exists()) throw new Error("이용자 또는 활동지원사 정보를 찾을 수 없습니다.");
-        if (logs.some((item, index) => !item.exists() || item.data()?.date !== related[index].data().date || item.data()?.type !== related[index].data().type || item.data()?.periodCorrectionVoided === true)) throw new Error("이력이 변경되었습니다. 새로고침 후 다시 시도해주세요.");
-        const userData = userDoc.data() as ServiceUser;
-        const workerData = workerDoc.data() as Worker;
-        const history = Array.isArray(userData.matchingHistory) ? userData.matchingHistory : [];
-        const target = history.filter((item) => item.workerId === entry.workerId && item.serviceStartDate === entry.serviceStartDate);
-        if (target.length > 1 || (target.length === 0 && related.length === 0)) throw new Error("취소할 매칭을 정확하게 확인할 수 없습니다. 새로고침 후 다시 시도해주세요.");
-        const otherActive = history.some((item) => item.workerId === entry.workerId && item.serviceStartDate !== entry.serviceStartDate && !item.serviceEndDate);
-        const isActive = !entry.serviceEndDate;
-        if (isActive && otherActive) throw new Error("같은 지원사에 다른 진행 중인 이력이 있어 자동 취소할 수 없습니다.");
-        const nextHistory = history.filter((item) => !(item.workerId === entry.workerId && item.serviceStartDate === entry.serviceStartDate));
-        const userPatch: Record<string, unknown> = { matchingHistory: nextHistory, updatedAt: serverTimestamp() };
-        const workerPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-        if (isActive) {
-          const ids = [...(userData.assignedHelperIds || userData.assigned_workers || [])];
-          const userIds = [...(workerData.assignedUserIds || workerData.assigned_users || [])];
-          const helperIndex = ids.indexOf(entry.workerId);
-          const userIndex = userIds.indexOf(user.id);
-          if ((helperIndex >= 0) !== (userIndex >= 0)) throw new Error("양쪽의 현재 배정 정보가 일치하지 않습니다. 배정 정보를 먼저 확인해주세요.");
-          if (helperIndex >= 0) {
-            const names = [...(userData.assignedHelperNames || [])];
-            const phones = [...(userData.assignedHelperPhones || [])];
-            const userNames = [...(workerData.assignedUserNames || [])];
-            const userPhones = [...(workerData.assignedUserPhones || [])];
-            ids.splice(helperIndex, 1); names.splice(helperIndex, 1); phones.splice(helperIndex, 1);
-            userIds.splice(userIndex, 1); userNames.splice(userIndex, 1); userPhones.splice(userIndex, 1);
-            const schedules = { ...(userData.assignmentSchedules || {}) }; delete schedules[entry.workerId];
-            Object.assign(userPatch, { assignedHelperIds: ids, assigned_workers: ids, assignedHelperNames: names, assignedHelperPhones: phones, assignmentSchedules: schedules });
-            if (!["계약해지", "타기관 계약", "보류"].includes(userData.contractStatus)) userPatch.contractStatus = ids.length ? "서비스중" : "대기";
-            Object.assign(workerPatch, { assignedUserIds: userIds, assigned_users: userIds, assignedUserNames: userNames, assignedUserPhones: userPhones });
-            if (!isWorkerRetired(workerData)) Object.assign(workerPatch, { contractStatus: userIds.length ? "근무중" : "대기", waitingForMatch: userIds.length === 0 });
-          }
-        }
-        const workerHistory = Array.isArray(workerData.matchingHistory) ? workerData.matchingHistory : [];
-        const matchingWorkerEntries = workerHistory.filter((item) => item.id === entry.id && item.serviceStartDate === entry.serviceStartDate);
-        if (matchingWorkerEntries.length > 1) throw new Error("활동지원사 이력이 중복되어 자동 취소할 수 없습니다.");
-        if (matchingWorkerEntries.length === 1) workerPatch.matchingHistory = workerHistory.filter((item) => item !== matchingWorkerEntries[0]);
-        transaction.update(userRef, userPatch);
-        if (Object.keys(workerPatch).length > 1) transaction.update(workerRef, workerPatch);
-        for (const log of logs) transaction.update(log.ref, { periodCorrectionVoided: true, updatedAt: serverTimestamp() });
-        return { ...userPatch, updatedAt: undefined } as Partial<ServiceUser>;
-      });
-      setDetailTarget((current) => current?.id === user.id ? { ...current, ...patch } : current);
-      if (editingId === user.id) setForm((current) => ({ ...current, ...patch }));
-      setPeriodEdit(null);
-      toast({ title: "매칭 등록 취소 완료", description: "다시 등록하려면 매칭 이력의 ‘기록 추가’를 이용해주세요." });
-    } catch (error) {
-      toast({ title: "매칭 등록을 취소하지 못했습니다", description: error instanceof Error ? error.message : "다시 시도해주세요.", variant: "destructive" });
-    } finally {
-      setPeriodSaving(false);
-    }
-  };
-
   const renderMatchingPeriodEditor = (user: ServiceUser & { id: string }) => {
-    const entries = getAllMatchingEntries(user)
+    const entries = getDocumentMatchingEntries(user)
       .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)));
     if (entries.length === 0) return <p className="text-sm text-muted-foreground">연결된 활동지원사가 없습니다.</p>;
     return (
       <div className="space-y-3">
-        <p className="text-xs text-muted-foreground">기간 수정은 이용자와 활동지원사의 매칭 이력에 함께 반영됩니다.</p>
+        <p className="text-xs text-muted-foreground">기간은 매칭 이력에서 관리됩니다. 기본정보는 하단의 수정 버튼을 이용하세요.</p>
         {entries.map((entry) => {
           const isCurrent = entry.serviceEndDate === null || entry.serviceEndDate === "";
           return (
@@ -1705,57 +1436,17 @@ const UserManagement = () => {
                 </div>
                 <div className="flex flex-col items-end gap-2">
                   <Badge variant={isCurrent ? "default" : "secondary"}>{isCurrent ? "서비스 중" : "종료 이력"}</Badge>
-                  <Button size="sm" variant="outline" type="button" onClick={() => setPeriodEdit({ userId: user.id, entry, start: entry.serviceStartDate || "", end: entry.serviceEndDate || "" })}>기간 수정</Button>
-                  <Button size="sm" variant="outline" type="button" disabled={periodSaving} onClick={() => void cancelMatchingRegistration(user, entry)}>매칭 등록 취소</Button>
                   {isCurrent && <Button size="sm" variant="outline" onClick={() => openServiceCloseDialog(user, entry)}>서비스 종료/교체</Button>}
-                  {!isCurrent && entry.serviceEndDate && <Button size="sm" variant="outline" onClick={() => openSuccessorHandover(user, entry)}>후임 인계인수 작성</Button>}
                 </div>
               </div>
-              {periodEdit?.userId === user.id && periodEdit.entry.workerId === entry.workerId && periodEdit.entry.serviceStartDate === entry.serviceStartDate && (
-                <div id="matching-period-editor" className="mt-3 flex flex-wrap items-end gap-3 border-t pt-3">
-                  <div><Label>시작일</Label><Input type="date" value={periodEdit.start} onChange={(event) => setPeriodEdit((current) => current && { ...current, start: event.target.value })} /></div>
-                  <div><Label>종료일 (비우면 서비스 중)</Label><Input type="date" min={periodEdit.start || undefined} value={periodEdit.end} onChange={(event) => setPeriodEdit((current) => current && { ...current, end: event.target.value })} /></div>
-                  <Button type="button" size="sm" disabled={periodSaving} onClick={() => void savePeriodCorrection()}>기간 저장</Button>
-                  <Button type="button" size="sm" variant="outline" disabled={periodSaving} onClick={() => setPeriodEdit(null)}>취소</Button>
-                </div>
-              )}
             </div>
           );
         })}
       </div>
     );
   };
-  const saveContractPeriod = async () => {
-    if (!detailTarget || !contractPeriodEdit || contractPeriodEdit.userId !== detailTarget.id || contractPeriodSaving) return;
-    const user = detailTarget;
-    const draft = contractPeriodEdit;
-    try {
-      correctContractPeriod(user, draft.index, draft.start, draft.end);
-      const oldEnd = user.contractHistory?.[draft.index]?.endDate || (!user.contractHistory?.length ? user.resignationDate : "");
-      if (oldEnd && !draft.end && !window.confirm("이 계약을 진행 중인 재계약으로 정정하시겠습니까? 이전 계약 이력은 유지되며, 활동지원사는 정정 후 매칭 이력에서 배정해야 합니다.")) return;
-      setContractPeriodSaving(true);
-      const patch = await runTransaction(db, async (transaction) => {
-        const ref = doc(db, USERS_COLLECTION, user.id);
-        const snapshot = await transaction.get(ref);
-        if (!snapshot.exists()) throw new Error("이용자를 찾을 수 없습니다.");
-        const raw = snapshot.data();
-        const latest = { ...raw, ...normalizeServiceUser(raw) } as ServiceUser;
-        if (contractPeriodRevision(latest) !== contractPeriodRevision(user)) throw new Error("계약 정보가 다른 곳에서 변경되었습니다. 화면을 다시 열어 확인해주세요.");
-        const next = correctContractPeriod(latest, draft.index, draft.start, draft.end);
-        transaction.update(ref, { ...next, updatedAt: serverTimestamp() });
-        return next;
-      });
-      setDetailTarget((current) => current?.id === user.id ? { ...current, ...patch } : current);
-      setContractPeriodEdit(null);
-      toast({ title: "계약 기간을 수정했습니다", description: oldEnd && !draft.end ? "진행 중인 계약으로 정정했습니다. 활동지원사를 매칭 이력에서 배정해주세요." : "매칭 기간과 종결승인서 내용은 별도로 확인해주세요." });
-    } catch (error) {
-      showPeriodError("계약 기간을 수정하지 못했습니다", error instanceof Error ? error.message : "다시 시도해주세요.", "contract-period-editor");
-    } finally { setContractPeriodSaving(false); }
-  };
-
   const openDetail = (user: ServiceUser & { id: string }) => {
     setDetailTarget(user);
-    setContractPeriodEdit(null);
     setExpandedCounselId(null);
     setExpandedMatchId(null);
   };
@@ -1776,35 +1467,23 @@ const UserManagement = () => {
 
   const openUserSummaryModal = (kind: "contracts" | "terminations" | "waiting" | "handover" | "counseling") => {
     const helperText = (user: ServiceUser & { id: string }) => formatCurrentHelper(user) || formatHelperList(user) || "담당자 없음";
-    const makeUserRow = (user: ServiceUser & { id: string }, date: string, note: string, dateLabel?: string) => ({
+    const makeUserRow = (user: ServiceUser & { id: string }, date: string, note: string) => ({
       id: `${kind}-${user.id}`,
       name: user.name,
       date,
-      dateLabel,
       status: effectiveUserStatus(user),
       note,
       userId: user.id,
     });
 
     let title = "";
-    let rows: Array<{ id: string; name: string; date: string; dateLabel?: string; status: string; note: string; userId?: string }> = [];
+    let rows: Array<{ id: string; name: string; date: string; status: string; note: string; userId?: string }> = [];
 
     if (kind === "contracts") {
       rows = users
-        .filter((user) => {
-          if (effectiveUserStatus(user) !== "서비스중") return false;
-          const currentPeriodStart = (user.contractHistory || [])
-            .filter((entry) => !entry.endDate && entry.status === "서비스중")
-            .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
-          return isWithinRecentMonths(currentPeriodStart || user.serviceStartDate);
-        })
-        .map((user) => {
-          const currentPeriodStart = (user.contractHistory || [])
-            .filter((entry) => !entry.endDate && entry.status === "서비스중")
-            .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
-          return makeUserRow(user, user.serviceStartDate || "미등록", helperText(user), "최초 서비스");
-        });
-      title = `최근 3개월 신규 계약 중 서비스중 (총 ${rows.length}명)`;
+        .filter((user) => isWithinRecentMonths(user.serviceStartDate || user.receiptDate))
+        .map((user) => makeUserRow(user, user.serviceStartDate || user.receiptDate || "미등록", `담당: ${helperText(user)}`));
+      title = `최근 3개월 신규 계약/접수 명단 (총 ${rows.length}명)`;
     } else if (kind === "terminations") {
       rows = users
         .filter((user) => effectiveUserStatus(user) === "계약해지" || isWithinRecentMonths(user.resignationDate))
@@ -1812,25 +1491,9 @@ const UserManagement = () => {
       title = `해지/종결 이용자 명단 (총 ${rows.length}명)`;
     } else if (kind === "waiting") {
       rows = users
-        .filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length)
-        .sort((a, b) => getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt)))
-        .map((user) => {
-          const endedMatchDates = [
-            ...matchingLogs
-              .filter((log) => log.userId === user.id && (log.type === "해제" || Boolean(log.endDate)))
-              .map((log) => log.endDate || log.date),
-            ...(user.matchingHistory || []).map((entry) => entry.serviceEndDate || ""),
-          ].filter(Boolean).sort((a, b) => getComparableDateValue(b).localeCompare(getComparableDateValue(a)));
-          const endedMatchDate = endedMatchDates[0];
-          const displayDate = endedMatchDate || user.receiptDate || "미등록";
-          return makeUserRow(
-            user,
-            displayDate,
-            [user.requiredDays, user.requiredHours, user.preferredWorkerTraits].filter(Boolean).join(" · ") || "희망 조건 미등록",
-            endedMatchDate ? "매칭 종료" : "접수",
-          );
-        });
-      title = `현재 담당 활동지원사 매칭 대기 (총 ${rows.length}명)`;
+        .filter((user) => effectiveUserStatus(user) === "대기" || !(user.assignedHelperIds || []).length)
+        .map((user) => makeUserRow(user, user.receiptDate || "미등록", [user.requiredDays, user.requiredHours, user.preferredWorkerTraits].filter(Boolean).join(" · ") || "희망 조건 미등록"));
+      title = `현재 대기 이용자 명단 (총 ${rows.length}명)`;
     } else if (kind === "handover") {
       rows = matchingLogs
         .filter((log) => isWithinRecentMonths(log.date) && (log.reason === "인계" || String(log.notes || log.reasonDetail || "").includes("인계") || String(log.notes || log.reasonDetail || "").includes("교체")))
@@ -1857,7 +1520,7 @@ const UserManagement = () => {
       title = `최근 이용자/보호자 상담 기록 (총 ${rows.length}건)`;
     }
 
-    setSummaryModal({ kind, title, rows });
+    setSummaryModal({ title, rows });
   };
 
   const openSummaryUser = (userId?: string) => {
@@ -1868,14 +1531,14 @@ const UserManagement = () => {
   const downloadExcel = () => {
     const filtered = getFilteredUsers();
     const data = filtered.map((u) => ({
-      이름: u.name, 주민등록번호: u.residentNumber || "", 나이: u.age, 성별: u.gender, 연락처: u.phone, 연락처본인: u.isOwnPhone !== false ? "예" : "아니오", 연락처관계: u.phoneOwnerRelation || "", 연락처소유자: u.phoneOwnerName || "",
-      장애유형: u.disabilityType, 바우처구간: u.voucherTier, 소득구간: u.voucherIncomeType || "", 바우처구간명: u.voucherTierLabel || "",
+      이름: u.name, 나이: u.age, 성별: u.gender, 연락처: u.phone, 연락처본인: u.isOwnPhone !== false ? "예" : "아니오", 연락처관계: u.phoneOwnerRelation || "", 연락처소유자: u.phoneOwnerName || "",
+      장애유형: u.disabilityType, 바우처구간: u.voucherTier, 바우처구간명: u.voucherTierLabel || "",
       "월바우처시간": getVoucherBaseHours(u),
       "시도추가시간": getProvinceAdditionalHours(u),
       "시군구추가시간": getCityAdditionalHours(u),
       "합산시간": getVoucherBaseHours(u) + getAdditionalHours(u),
       필요요일: u.requiredDays, 필요시간: u.requiredHours,
-      지원유형: u.supportTypes?.join(","), 환경태그: u.environmentTags?.join(","), 흡연: u.environmentTags?.includes("흡연") ? "예" : "아니오",
+      지원유형: u.supportTypes?.join(","), 환경태그: u.environmentTags?.join(","),
       가족구성원: u.familyMembers, 주소: u.address, 선호도: u.preferredWorkerTraits,
       담당활동지원사: u.assignedHelperNames?.join(", "), 담당지원사연락처: u.assignedHelperPhones?.join(", "),
       계약상태: u.contractStatus, 중단사유: u.terminationReason, 계약해지날짜: u.resignationDate,
@@ -1891,8 +1554,8 @@ const UserManagement = () => {
 
   const downloadTemplate = () => {
     const template = [{
-      이름: "", 주민등록번호: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 소득구간: "", 바우처구간명: "",
-      필요요일: "월,화,수", 필요시간: "09:00-12:00", 지원유형: "사회지원", 환경태그: "", 흡연: "아니오",
+      이름: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 바우처구간명: "",
+      필요요일: "월,화,수", 필요시간: "09:00-12:00", 지원유형: "사회지원", 환경태그: "",
       가족구성원: "", 주소: "", 선호도: "", 담당활동지원사: "홍길동, 김철수", 담당지원사연락처: "",
       계약상태: "서비스중", 중단사유: "", 계약해지날짜: "", 최초서비스제공일: "2025-01-01",
       보호자이름: "", 보호자관계: "", 보호자연락처: "", 비고: "",
@@ -1924,7 +1587,7 @@ const UserManagement = () => {
   const getHandoverForMatch = (match: MatchingHistoryRecord) => {
     return selectedHandoverDocs.find((doc) =>
       doc.userId === match.userId &&
-      ((!!match.id && doc.sourceMatchingHistoryId === match.id) || (!!match.workerId && (doc.prevWorkerId === match.workerId || doc.nextWorkerId === match.workerId))) &&
+      (doc.prevWorkerId === match.workerId || doc.nextWorkerId === match.workerId) &&
       (!match.endDate || doc.handoverDate === match.endDate || doc.takeoverDate === match.endDate || doc.handoverDate === match.date || doc.takeoverDate === match.date)
     );
   };
@@ -1932,16 +1595,30 @@ const UserManagement = () => {
   const openHandoverFromMatch = (match: MatchingHistoryRecord) => {
     const params = new URLSearchParams({
       userId: match.userId,
-      oldWorkerId: match.workerId || "",
-      matchId: match.id || "",
-      historyOnly: "1",
+      oldWorkerId: match.workerId,
       endDate: match.endDate || match.date,
     });
     navigate(`/handovers?${params.toString()}`);
   };
 
+  const selectedMatchHistoryWorker = useMemo(() => {
+    if (!matchHistoryForm?.workerId) return null;
+    return workers.find((worker) => worker.id === matchHistoryForm.workerId) || null;
+  }, [workers, matchHistoryForm?.workerId]);
+
+  const selectMatchHistoryWorker = (worker: Worker & { id?: string }) => {
+    if (!matchHistoryForm || !worker.id) return;
+    setMatchHistoryForm({
+      ...matchHistoryForm,
+      workerId: worker.id,
+      workerName: worker.name,
+      workerPhone: worker.phone,
+    });
+    setIsMatchWorkerSearchOpen(false);
+  };
+
   const getFilteredUsers = () => {
-    const matchingUsers = users.filter((u) => {
+    return users.filter((u) => {
       const matchesName = String(u.name || "").includes(search);
       const matchesPhone = String(u.phone || "").includes(search);
       // 매칭된 활동지원사 이름/연락처로도 검색 가능
@@ -1961,10 +1638,6 @@ const UserManagement = () => {
       const matchStatus = statusFilter === "all" || status === statusFilter;
       return matchSearch && matchStatus;
     });
-    if (statusFilter !== "대기") return matchingUsers;
-    return matchingUsers.sort((a, b) =>
-      getComparableDateValue(b.receiptDate || b.createdAt).localeCompare(getComparableDateValue(a.receiptDate || a.createdAt))
-    );
   };
 
   const filtered = getFilteredUsers();
@@ -1973,15 +1646,9 @@ const UserManagement = () => {
   const waitingCount = users.filter((u) => effectiveUserStatus(u) === "대기").length;
 
   const userSummary = useMemo(() => {
-    const recentContracts = users.filter((user) => {
-      if (effectiveUserStatus(user) !== "서비스중") return false;
-      const currentPeriodStart = (user.contractHistory || [])
-        .filter((entry) => !entry.endDate && entry.status === "서비스중")
-        .sort((a, b) => getComparableDateValue(b.startDate).localeCompare(getComparableDateValue(a.startDate)))[0]?.startDate;
-      return isWithinRecentMonths(currentPeriodStart || user.serviceStartDate);
-    }).length;
+    const recentContracts = users.filter((u) => isWithinRecentMonths(u.serviceStartDate)).length;
     const recentTerminations = users.filter((u) => isWithinRecentMonths(u.resignationDate)).length;
-    const waiting = users.filter((user) => effectiveUserStatus(user) === "대기" && !(user.assignedHelperIds ?? user.assigned_workers ?? []).length).length;
+    const waiting = users.filter((u) => effectiveUserStatus(u) === "대기" || !(u.assignedHelperIds || []).length).length;
     const handoverEvents = matchingLogs.filter((log) =>
       isWithinRecentMonths(log.date) &&
       (log.reason === "인계" || String(log.notes || log.reasonDetail || "").includes("인계") || String(log.notes || log.reasonDetail || "").includes("교체"))
@@ -2030,16 +1697,14 @@ const UserManagement = () => {
           <Button variant="outline" size="sm" onClick={downloadExcel}>📊 엑셀 다운로드</Button>
           <Button variant="outline" size="sm" onClick={() => navigate("/waiting-ledger")}>📋 대기 매칭대장 미리보기</Button>
           <PartialUpdateDialog<ServiceUser & { id: string }> title="이용자 일괄 정보 업데이트" existing={users} fields={USER_PARTIAL_UPDATE_FIELDS as any} onUpdate={(id, updates) => update(id, { ...updates, ...(updates.gender ? { txtUSex: updates.gender } : {}), ...(updates.terminationReason ? { txtUMemostop: updates.terminationReason } : {}) })} />
-          <RegistrationHandwriting targetType="이용자" pendingOnly />
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
-              <Button onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm(emptyUser); setAgeInput(""); setEditingId(null); }}>+ 신규등록</Button>
+              <Button onClick={() => { setForm(emptyUser); setAgeInput(""); setEditingId(null); }}>+ 신규등록</Button>
             </DialogTrigger>
             <DialogContent className="max-w-5xl w-[96vw] max-h-[92vh] overflow-y-auto" onPointerDownOutside={(event) => event.preventDefault()}>
               <DialogHeader>
                 <DialogTitle>{editingId ? "이용자 수정" : "이용자 신규등록"}</DialogTitle>
               </DialogHeader>
-              {!editingId && <RegistrationHandwriting targetType="이용자" draftId={registrationDraftId} />}
               <div className="space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -2054,7 +1719,6 @@ const UserManagement = () => {
                     ) : null}
                   </div>
                   <div className="space-y-2"><Label>연락처 *</Label><Input id="user-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="010-0000-0000" /><div className="flex items-center gap-2"><Checkbox id="user-phone-self" checked={form.isOwnPhone !== false} onCheckedChange={(checked) => setForm((f) => ({ ...f, isOwnPhone: !!checked, phoneOwnerRelation: checked ? "" : f.phoneOwnerRelation, phoneOwnerName: checked ? "" : f.phoneOwnerName }))} /><Label htmlFor="user-phone-self" className="text-sm font-normal">본인</Label></div></div>
-                   <div><Label>주민등록번호</Label><Input value={form.residentNumber || ""} onChange={(e) => handleResidentNumberChange(e.target.value)} placeholder="000000-0000000" autoComplete="off" /></div>
                   {form.isOwnPhone === false && (<><div><Label>연락처 관계</Label><Input value={form.phoneOwnerRelation || ""} onChange={(e) => setForm((f) => ({ ...f, phoneOwnerRelation: e.target.value }))} placeholder="보호자, 자녀, 배우자 등" /></div><div><Label>연락처 소유자</Label><Input value={form.phoneOwnerName || ""} onChange={(e) => setForm((f) => ({ ...f, phoneOwnerName: e.target.value }))} placeholder="예: 홍길동" /></div></>)}
                   <div>
                     <Label>나이 (생년 또는 생년월일 입력 시 자동변환)</Label>
@@ -2131,7 +1795,7 @@ const UserManagement = () => {
                       <SelectContent><SelectItem value="none">없음</SelectItem>{DISABILITY_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
-                   <div><Label>생년월일</Label><DatePartsInput label="생년월일" value={form.birthDate || ""} onChange={handleBirthDateChange} /></div>
+                  <div><Label>생년월일</Label><Input type="date" value={form.birthDate || ""} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} /></div>
                   <div><Label>장애정도</Label><Input value={form.disabilityDegree || ""} onChange={(e) => setForm((f) => ({ ...f, disabilityDegree: e.target.value }))} placeholder="예: 중증" /></div>                  <div><Label>바우처 등급</Label>
                     <Select value={String(form.voucherTier)} onValueChange={(v) => setForm((f) => ({ ...f, voucherTier: Number(v), voucherTierLabel: Number(v) === 0 ? f.voucherTierLabel || "" : "", voucherHours: VOUCHER_HOURS[Number(v)] || f.voucherHours || 0 }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
@@ -2139,12 +1803,6 @@ const UserManagement = () => {
                         {Object.keys(VOUCHER_HOURS).map(v => <SelectItem key={v} value={v}>{v}구간 ({VOUCHER_HOURS[Number(v)]}시간)</SelectItem>)}
                         <SelectItem value="0">기타 (시간 직접 입력)</SelectItem>
                       </SelectContent>
-                    </Select>
-                  </div>
-                  <div><Label>소득구간</Label>
-                    <Select value={VOUCHER_INCOME_TYPES.find((item) => item === form.voucherIncomeType || item[0] === form.voucherIncomeType) || "none"} onValueChange={(value) => setForm((f) => ({ ...f, voucherIncomeType: value === "none" ? "" : value }))}>
-                      <SelectTrigger aria-label="소득구간"><SelectValue placeholder="선택" /></SelectTrigger>
-                      <SelectContent><SelectItem value="none">미등록</SelectItem>{VOUCHER_INCOME_TYPES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
@@ -2155,9 +1813,7 @@ const UserManagement = () => {
                     )}
                   </div>
                   <div>
-                    <Label>시도 추가지원 명칭</Label>
-                    <Input aria-label="시도 추가지원 명칭" value={form.provinceAdditionalName || ""} onChange={(e) => setForm((f) => ({ ...f, provinceAdditionalName: e.target.value }))} placeholder="예: 시도 추가지원" />
-                    <Label className="mt-2 block">시도 추가지원 시간 (직접 입력)</Label>
+                    <Label>시도 추가지원 시간 (직접 입력)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -2167,9 +1823,7 @@ const UserManagement = () => {
                     />
                   </div>
                   <div>
-                    <Label>시군구 추가지원 명칭</Label>
-                    <Input aria-label="시군구 추가지원 명칭" value={form.cityAdditionalName || ""} onChange={(e) => setForm((f) => ({ ...f, cityAdditionalName: e.target.value }))} placeholder="예: 시군구 추가지원" />
-                    <Label className="mt-2 block">시군구 추가지원 시간 (직접 입력)</Label>
+                    <Label>시군구 추가지원 시간 (직접 입력)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -2209,11 +1863,7 @@ const UserManagement = () => {
 
                 <div className="space-y-2">
                   <Label>필요 요일 및 시간 (드래그하여 선택)</Label>
-                  <WeeklySchedulePicker value={form.weeklySchedule} onChange={(s) => setForm((f) => ({
-                    ...f,
-                    weeklySchedule: s,
-                    ...(f.assignedHelperIds?.length === 1 ? { assignmentSchedules: updateAssignmentSchedule(f.assignmentSchedules, f.assignedHelperIds[0], s) } : {}),
-                  }))} />
+                  <WeeklySchedulePicker value={form.weeklySchedule} onChange={(s) => setForm(f => ({ ...f, weeklySchedule: s }))} />
                   <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground" aria-live="polite">
                     {formatRequiredVoucherGap(form)}
                   </div>
@@ -2247,19 +1897,6 @@ const UserManagement = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="smoking"
-                      checked={form.environmentTags.includes("흡연")}
-                      onCheckedChange={(checked) => setForm((f) => ({
-                        ...f,
-                        environmentTags: checked
-                          ? Array.from(new Set([...f.environmentTags, "흡연"]))
-                          : f.environmentTags.filter((tag) => tag !== "흡연"),
-                      }))}
-                    />
-                    <Label htmlFor="smoking" className="font-normal">흡연</Label>
-                  </div>
                   <Label>이동 시 유의점</Label>
                   <Textarea value={form.movementNote} onChange={(e) => setForm(f => ({ ...f, movementNote: e.target.value }))} />
                 </div>
@@ -2286,7 +1923,7 @@ const UserManagement = () => {
                           ...f,
                           contractStatus: v as any,
                           resignationDate:
-                            v === "계약해지"
+                            ["대기", "계약해지", "타기관 계약"].includes(v)
                               ? f.resignationDate || new Date().toISOString().slice(0, 10)
                               : "",
                         }))
@@ -2304,22 +1941,22 @@ const UserManagement = () => {
                     </Select>
                   </div>
                   <div>
-                    <Label>최초 접수일 *</Label>
-                    <DatePartsInput label="최초 접수일" value={form.receiptDate} onChange={(value) => setForm((f) => ({ ...f, receiptDate: value }))} />
+                    <Label>최초 접수일</Label>
+                    <Input type="date" value={form.receiptDate} onChange={(e) => setForm((f) => ({ ...f, receiptDate: e.target.value }))} />
                   </div>
                   <div>
-                    <Label>최초 서비스제공일 *</Label>
-                    <DatePartsInput
-                      label="최초 서비스제공일"
+                    <Label>최초 서비스제공일</Label>
+                    <Input
+                      type="date"
                       value={form.serviceStartDate}
-                      onChange={(value) =>
+                      onChange={(e) =>
                         setForm((f) => ({
                           ...f,
-                          serviceStartDate: value,
+                          serviceStartDate: e.target.value,
                           contractStatus:
                             f.contractStatus === "계약해지" || f.contractStatus === "타기관 계약" || f.contractStatus === "보류"
                               ? f.contractStatus
-                              : value
+                              : e.target.value
                                 ? "서비스중"
                                 : "대기",
                         }))
@@ -2331,14 +1968,15 @@ const UserManagement = () => {
                       </p>
                     )}
                   </div>
-                  {form.contractStatus === "계약해지" && (
+                  {["대기", "계약해지", "타기관 계약"].includes(form.contractStatus) && (
                     <>
                       <div>
-                        <Label>계약 해지일</Label>
-                        <DatePartsInput label="계약 해지일" value={form.resignationDate} onChange={(value) => setForm((f) => ({ ...f, resignationDate: value }))} />
+                        <Label>서비스 종료일 {editingId ? "*" : ""}</Label>
+                        <Input type="date" value={form.resignationDate} onChange={(e) => setForm((f) => ({ ...f, resignationDate: e.target.value }))} />
+                        {editingId && <p className="mt-1 text-xs text-muted-foreground">서비스중에서 상태를 변경할 때는 종료일을 입력해야 합니다.</p>}
                       </div>
                       <div>
-                        <Label>중단/해지 사유</Label>
+                        <Label>{form.contractStatus === "계약해지" ? "중단/해지 사유" : "상태 변경 사유"}</Label>
                         <Input value={form.terminationReason} onChange={(e) => setForm((f) => ({ ...f, terminationReason: e.target.value }))} placeholder="사유 입력" />
                       </div>
                     </>
@@ -2350,14 +1988,7 @@ const UserManagement = () => {
                       label="담당 활동지원사"
                       options={workers.filter((w) => !isWorkerRetired(w) || (form.assignedHelperIds || []).includes(w.id || "")).map((w) => ({ id: w.id || "", label: w.name, sublabel: String(w.phone || "") }))}
                       selectedIds={form.assignedHelperIds || []}
-                      onChange={(ids) => setForm((f) => ({
-                        ...f,
-                        assignedHelperIds: ids,
-                        contractStatus: ids.length && !["계약해지", "타기관 계약", "보류"].includes(f.contractStatus)
-                          ? "서비스중"
-                          : !ids.length && f.contractStatus === "서비스중" ? "대기" : f.contractStatus,
-                        serviceStartDate: f.serviceStartDate || (ids.length === 1 ? workers.find((worker) => worker.id === ids[0])?.serviceStartDate || "" : ""),
-                      }))}
+                      onChange={(ids) => setForm((f) => ({ ...f, assignedHelperIds: ids }))}
                       placeholder="지원사 선택..."
                     />
                     {(form.assignedHelperIds || []).length > 0 && (
@@ -2479,7 +2110,7 @@ const UserManagement = () => {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5 xl:items-start">
         <section className="space-y-4 xl:col-span-3">
-          <StickySearch><Card className="shadow-sm">
+          <Card className="sticky top-[108px] z-20 bg-card/95 backdrop-blur xl:top-24">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">전체 이용자 명단 ({filtered.length}명)</CardTitle>
             </CardHeader>
@@ -2494,103 +2125,75 @@ const UserManagement = () => {
                 </TabsList>
               </Tabs>
             </CardContent>
-          </Card></StickySearch>
+          </Card>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
             {filtered.length === 0 ? (
-              <Card className="md:col-span-2">
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                  <p>검색된 이용자가 없습니다.</p>
-                  {search.trim() && !users.some((user) => user.name.trim().toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && <Button className="mt-3" onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm({ ...emptyUser, name: search.trim() }); setAgeInput(""); setEditingId(null); setDialogOpen(true); }}>‘{search.trim()}’ 이용자 신규등록</Button>}
-                </CardContent>
-              </Card>
+              <div className="py-10 text-center text-sm text-muted-foreground">검색된 이용자가 없습니다.</div>
             ) : (
-              filtered.map((user) => (
-                <Card key={user.id} className="stat-card group">
-                  <CardContent className="p-4 cursor-pointer" onClick={() => openDetail(user as any)}>
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <span className="font-bold text-lg">{user.name}</span>
-                        <span className="text-sm text-muted-foreground ml-2">{user.gender} · {user.age}세</span>
-                      </div>
-                      <div className="flex items-center gap-2">                        <Badge className={getUserStatusBadgeClass(effectiveUserStatus(user))}>
-                          {effectiveUserStatus(user)}
-                        </Badge>
-
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); startEdit(user as any); }}
-                          className="text-primary hover:text-primary/90"
-                          aria-label="수정"
+              <div className="max-w-full overflow-x-auto">
+                <table className="w-full min-w-[1850px] border-collapse text-xs" aria-label="전체 이용자 목록">
+                  <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
+                    <tr className="border-b text-left">
+                      {[
+                        "번호", "대상자명", "상태", "성별", "나이", "연락처", "장애유형", "바우처구간", "기본시간",
+                        "시도추가", "시군구추가", "합산시간", "필요일", "필요시간", "주소", "최초접수", "최초서비스",
+                        "담당활동지원사", "지원사 연락처", "계약상태", "계약해지일", "작업",
+                      ].map((heading) => (
+                        <th key={heading} className="whitespace-nowrap border-r px-3 py-2 font-semibold last:border-r-0">{heading}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((user, index) => {
+                      const status = effectiveUserStatus(user);
+                      const disability = [user.disabilityType, user.secondaryDisabilityType].filter(Boolean).join(" / ") || "-";
+                      const helpers = user.assignedHelperNames?.filter(Boolean).join(", ") || "미배정";
+                      const helperPhones = user.assignedHelperPhones?.filter(Boolean).join(", ") || "-";
+                      return (
+                        <tr
+                          key={user.id}
+                          className="cursor-pointer border-b transition-colors hover:bg-primary/5 last:border-b-0"
+                          onClick={() => openDetail(user as any)}
                         >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setDeleteTarget(user as any); }}
-                          className="text-destructive hover:text-destructive/90"
-                          aria-label="삭제"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="space-y-1 text-sm">
-                      <p>
-                        <span className="text-muted-foreground">연락처:</span>{" "}
-                        <a 
-                          href={`tel:${user.phone}`} 
-                          className="text-primary hover:underline inline-flex items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <PhoneCall className="w-3 h-3" />
-                          {formatUserContact(user)}
-                        </a>
-                      </p>
-                      <p><span className="text-muted-foreground">장애유형:</span> {[user.disabilityType, user.secondaryDisabilityType].filter(Boolean).join(" / ")}</p>
-                      <p className="break-words"><span className="text-muted-foreground">주소:</span> {user.address || "미등록"}</p>
-                      <p><span className="text-muted-foreground">바우처 시간:</span> {formatVoucherHours(user)} ({formatVoucherTier(user)})</p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span><span className="text-muted-foreground">최초접수:</span> {user.receiptDate || "미등록"}</span>
-                        <span className="inline-flex flex-wrap items-center gap-1">
-                          <span className="text-muted-foreground">최초 서비스제공일:</span>
-                          <span>{getFirstServiceStartDate(user) || "미등록"}</span>
-                          {getFirstServiceStartDate(user) && (
-                            <Badge
-                              variant="outline"
-                              className={isRecontractedUser(user)
-                                ? "border-blue-300 bg-blue-50 text-blue-700"
-                                : "border-slate-300 bg-slate-50 text-slate-600"
-                              }
-                            >
-                              {isRecontractedUser(user) ? "재계약 이력 있음" : "재계약 없음"}
-                            </Badge>
-                          )}
-                        </span>
-                      </div>
-                      <p><span className="text-muted-foreground">서비스 기간:</span> {user.serviceStartDate ? (effectiveUserStatus(user) === "서비스중" ? "총 " + getFormattedDuration(user.serviceStartDate) + "째 서비스 중" : user.serviceStartDate + " ~ " + (user.resignationDate || "종료일 미등록") + " (" + effectiveUserStatus(user) + ")") : "미등록"}</p>
-                      <p><span className="text-muted-foreground">서비스 제공시간:</span> {formatUserServiceScheduleOverview(user)}</p>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-muted-foreground">담당지원사 이력:</span>
-                        {renderHelperHistory(user)}
-                      </div>
-                      {(user.assignedHelperIds?.length || 0) > 1 && (
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="mt-2 h-8"
-                          onClick={(e) => { e.stopPropagation(); openCleanupDialog(user as ServiceUser & { id: string }); }}
-                        >
-                          ⚠️ 1:다 매칭 정돈
-                        </Button>
-                      )}
-                      {user.contractStatus === "계약해지" && user.resignationDate && (
-                        <p className="text-destructive"><span className="text-muted-foreground">해지일:</span> {user.resignationDate}</p>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-muted-foreground">{index + 1}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 font-semibold text-primary">{user.name || "미등록"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2"><Badge className={getUserStatusBadgeClass(status)}>{status}</Badge></td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{user.gender || "-"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right">{user.age || "-"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">
+                            <a href={`tel:${user.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline" onClick={(event) => event.stopPropagation()}>
+                              <PhoneCall className="h-3 w-3" />{formatUserContact(user)}
+                            </a>
+                          </td>
+                          <td className="max-w-[180px] border-r px-3 py-2" title={disability}>{disability}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{formatVoucherTier(user)}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right">{getVoucherBaseHours(user)}시간</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right">{getProvinceAdditionalHours(user)}시간</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right">{getCityAdditionalHours(user)}시간</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right font-semibold">{getVoucherBaseHours(user) + getAdditionalHours(user)}시간</td>
+                          <td className="max-w-[140px] border-r px-3 py-2" title={user.requiredDays || ""}>{user.requiredDays || "-"}</td>
+                          <td className="max-w-[180px] border-r px-3 py-2" title={user.requiredHours || ""}>{user.requiredHours || "-"}</td>
+                          <td className="max-w-[260px] border-r px-3 py-2" title={user.address || ""}>{user.address || "미등록"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{user.receiptDate || "-"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{getFirstServiceStartDate(user) || "-"}</td>
+                          <td className="max-w-[220px] border-r px-3 py-2" title={helpers}>{helpers}</td>
+                          <td className="max-w-[220px] border-r px-3 py-2" title={helperPhones}>{helperPhones}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{user.contractStatus || status}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2">{user.resignationDate || "-"}</td>
+                          <td className="whitespace-nowrap px-3 py-2" onClick={(event) => event.stopPropagation()}>
+                            <div className="flex items-center gap-1">
+                              <button type="button" onClick={() => startEdit(user as any)} className="rounded p-1 text-primary hover:bg-primary/10" aria-label={`${user.name} 수정`}><Edit3 className="h-4 w-4" /></button>
+                              <button type="button" onClick={() => setDeleteTarget(user as any)} className="rounded p-1 text-destructive hover:bg-destructive/10" aria-label={`${user.name} 삭제`}><Trash2 className="h-4 w-4" /></button>
+                              {(user.assignedHelperIds?.length || 0) > 1 && <Button size="sm" variant="destructive" className="h-7 px-2" onClick={() => openCleanupDialog(user as ServiceUser & { id: string })}>정돈</Button>}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </section>
@@ -2639,25 +2242,16 @@ const UserManagement = () => {
                 <p className="py-8 text-center text-sm text-muted-foreground">상단 현황 카드를 선택하면 조건별 명단이 표시됩니다.</p>
               ) : summaryModal.rows.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">해당 조건에 해당하는 대상자가 없습니다.</p>
-              ) : summaryModal.kind === "contracts" || summaryModal.kind === "waiting" ? (
-                <div className="max-h-64 w-full space-y-1 overflow-y-auto py-2 pr-1">
-                  {summaryModal.rows.map((row) => (
-                    <button key={row.id} type="button" title={[row.name, row.note].filter(Boolean).join(" · ")} onClick={() => openSummaryUser(row.userId)} className="flex w-full items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2 text-left text-sm transition hover:bg-muted">
-                      <span className="flex min-w-0 flex-wrap items-center gap-2"><span className="truncate font-medium">{row.name}</span>{summaryModal.kind === "contracts" && row.note && <span className="max-w-full truncate rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">담당 {row.note}</span>}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{row.dateLabel ? `${row.dateLabel} ` : ""}{row.date}</span>
-                    </button>
-                  ))}
-                </div>
               ) : (
                 <div className="max-h-[520px] overflow-auto">
-                  <table className="w-full min-w-[620px] table-fixed text-sm">
+                  <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-left text-muted-foreground">
-                        <th className="w-[88px] py-2 pr-3">이름</th>
-                        <th className="w-[112px] py-2 pr-3">주요 일자</th>
-                        <th className="w-[150px] py-2 pr-3">상태</th>
-                        <th className="w-[190px] py-2 pr-3">비고/사유</th>
-                        <th className="w-[80px] py-2 text-right">바로가기</th>
+                        <th className="py-2 pr-3">이름</th>
+                        <th className="py-2 pr-3">주요 일자</th>
+                        <th className="py-2 pr-3">상태</th>
+                        <th className="py-2 pr-3">비고/사유</th>
+                        <th className="py-2 text-right">바로가기</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2665,8 +2259,8 @@ const UserManagement = () => {
                         <tr key={row.id} className="border-b hover:bg-muted/40 cursor-pointer" onClick={() => openSummaryUser(row.userId)}>
                           <td className="py-2 pr-3 font-medium">{row.name}</td>
                           <td className="py-2 pr-3 whitespace-nowrap">{row.date || "미등록"}</td>
-                          <td className="py-2 pr-3"><Badge className="whitespace-normal break-keep text-left leading-relaxed" variant={row.status.includes("해지") ? "destructive" : row.status.includes("대기") ? "secondary" : "default"}>{row.status}</Badge></td>
-                          <td className="py-2 pr-3 break-keep">{row.note || "-"}</td>
+                          <td className="py-2 pr-3"><Badge variant={row.status.includes("해지") ? "destructive" : row.status.includes("대기") ? "secondary" : "default"}>{row.status}</Badge></td>
+                          <td className="py-2 pr-3 max-w-[260px] truncate">{row.note || "-"}</td>
                           <td className="py-2 text-right"><Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); openSummaryUser(row.userId); }}>상세</Button></td>
                         </tr>
                       ))}
@@ -3075,22 +2669,6 @@ const UserManagement = () => {
                     <div><p className="text-sm text-muted-foreground">장애유형</p><p className="font-medium">{[detailTarget.disabilityType, detailTarget.secondaryDisabilityType].filter(Boolean).join(" / ") || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">지원 종류</p><p className="font-medium">{joinNonEmpty(detailTarget.supportTypes || [])}</p></div>
                     <div><p className="text-sm text-muted-foreground">바우처 구간</p><p className="font-medium">{formatVoucherTier(detailTarget)}</p></div>
-                    {(detailTarget.voucherChangeHistory || []).length > 0 && <div className="md:col-span-3 rounded-md border bg-muted/20 p-3">
-                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                        <p className="text-sm font-semibold">바우처 변경 이력</p>
-                        <p className="text-xs text-muted-foreground">현재 구간·소득은 가장 최근 적용된 변경 후 값입니다.</p>
-                      </div>
-                      <div className="max-h-40 space-y-2 overflow-y-auto">
-                        {[...(detailTarget.voucherChangeHistory || [])].sort((a, b) => String(b.changeDate || "").localeCompare(String(a.changeDate || ""))).map((entry) => (
-                          <div key={entry.documentId || entry.id} className="rounded border bg-background px-3 py-2 text-sm">
-                            <span className="mr-2 text-xs text-muted-foreground">{entry.changeDate || "적용일 미등록"}</span>
-                            <span>{formatVoucherTier({ voucherTier: entry.previousTier, voucherTierLabel: entry.previousTierLabel, voucherIncomeType: entry.previousIncomeType }, "이전 정보 미등록")} ({entry.previousHours || 0}시간)</span>
-                            <span className="mx-2 text-muted-foreground">→</span>
-                            <span className="font-semibold text-primary">{formatVoucherTier({ voucherTier: entry.nextTier, voucherTierLabel: entry.nextTierLabel, voucherIncomeType: entry.nextIncomeType }, "변경 정보 미등록")} ({entry.nextHours || 0}시간)</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>}
                     <div><p className="text-sm text-muted-foreground">서비스 시작일 / 해지일</p><p className="font-medium">{joinNonEmpty([detailTarget.serviceStartDate, detailTarget.resignationDate])}</p></div>
                     <div className="md:col-span-2"><p className="text-sm text-muted-foreground">주소</p><p className="font-medium">{detailTarget.address || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">거주자</p><p className="font-medium">{detailTarget.livingWith || "미등록"}</p></div>
@@ -3108,15 +2686,12 @@ const UserManagement = () => {
                     <div className="space-y-2">
                       <p className="text-sm font-semibold">지원사별 실제 서비스 제공시간</p>
                       <div className="grid gap-2 md:grid-cols-2">
-                        {(detailTarget.assignedHelperIds || []).map((workerId, workerIndex) => {
+                        {(detailTarget.assignedHelperIds || []).map((workerId) => {
                           const worker = workers.find((item) => item.id === workerId);
-                          const schedule = (detailTarget.assignedHelperIds || []).length === 1 && hasServiceSchedule(detailTarget.weeklySchedule)
-                            ? detailTarget.weeklySchedule
-                            : detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
-                          const color = WEEKLY_SCHEDULE_COLORS[workerIndex % WEEKLY_SCHEDULE_COLORS.length];
+                          const schedule = detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
                           return (
-                            <div key={workerId} className={`rounded-md border ${color.border} bg-muted/20 p-3`}>
-                              <p className={`font-semibold ${color.text}`}><span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-full ${color.dot}`} />{worker?.name || workerId}</p>
+                            <div key={workerId} className="rounded-md border bg-muted/20 p-3">
+                              <p className="font-medium">{worker?.name || workerId}</p>
                               <p className="mt-1 text-sm text-muted-foreground">{formatScheduleSummary(schedule)}</p>
                             </div>
                           );
@@ -3126,17 +2701,7 @@ const UserManagement = () => {
                   )}
                   <div>
                     <p className="mb-2 text-sm text-muted-foreground">필요 요일 및 시간</p>
-                    <WeeklySchedulePicker
-                      value={detailTarget.weeklySchedule}
-                      onChange={() => undefined}
-                      readOnly
-                      comparisonSchedules={(detailTarget.assignedHelperIds || []).map((workerId) => ({
-                        name: workers.find((worker) => worker.id === workerId)?.name || workerId,
-                        schedule: (detailTarget.assignedHelperIds || []).length === 1 && hasServiceSchedule(detailTarget.weeklySchedule)
-                          ? detailTarget.weeklySchedule
-                          : detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined),
-                      }))}
-                    />
+                    <WeeklySchedulePicker value={detailTarget.weeklySchedule} onChange={() => undefined} readOnly />
                     <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground">
                       {formatRequiredVoucherGap(detailTarget)}
                     </div>
@@ -3147,22 +2712,12 @@ const UserManagement = () => {
                   <CardTitle className="text-sm font-semibold">계약 이력 (History)</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  <p className="text-xs text-muted-foreground">계약 기간을 정정한 뒤 활동지원사 서비스 기간과 종결승인서도 확인해주세요.</p>
-                  <AddHistoricalPeriod key={detailTarget.id} id={detailTarget.id} kind="user" onSaved={(patch) => setDetailTarget((current) => current?.id === detailTarget.id ? { ...current, ...patch } as ServiceUser & { id: string } : current)} />
-                  {chronologicalPeriods<{ id: string; startDate: string; endDate: string | null; status: string; reason?: string }>(detailTarget.contractHistory?.length ? detailTarget.contractHistory : [{ id: "legacy", startDate: detailTarget.serviceStartDate || detailTarget.receiptDate || "", endDate: detailTarget.resignationDate || null, status: effectiveUserStatus(detailTarget), reason: detailTarget.terminationReason || detailTarget.txtUMemostop }]).map(({ entry, originalIndex: index }, position) => (
-                    <div key={`${entry.id}-${index}`} className="rounded-md border-l-4 border-primary bg-muted/30 px-3 py-2 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p>{position + 1}차: {entry.startDate || "시작일 미등록"} ~ {entry.endDate || "진행 중"}{entry.reason ? ` (${entry.reason})` : ""}</p>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setContractPeriodEdit({ userId: detailTarget.id, index, start: entry.startDate || "", end: entry.endDate || "" })}>계약 기간 수정</Button>
-                      </div>
-                      {contractPeriodEdit?.userId === detailTarget.id && contractPeriodEdit.index === index && <div id="contract-period-editor" className="mt-3 flex flex-wrap items-end gap-3 border-t pt-3">
-                        <div><Label>계약 시작일</Label><Input type="date" value={contractPeriodEdit.start} onChange={(event) => setContractPeriodEdit((current) => current && { ...current, start: event.target.value })} /></div>
-                        {entry.endDate && <div><Label>계약 종료일 (비우면 진행 중으로 정정)</Label><Input type="date" min={contractPeriodEdit.start || undefined} value={contractPeriodEdit.end} onChange={(event) => setContractPeriodEdit((current) => current && { ...current, end: event.target.value })} /></div>}
-                        <Button type="button" size="sm" disabled={contractPeriodSaving} onClick={() => void saveContractPeriod()}>기간 저장</Button>
-                        <Button type="button" size="sm" variant="outline" disabled={contractPeriodSaving} onClick={() => setContractPeriodEdit(null)}>취소</Button>
-                      </div>}
-                    </div>
-                  ))}
+                  {formatPeriodHistory(
+                    ensureOpenContractHistory(detailTarget).length > 0
+                      ? ensureOpenContractHistory(detailTarget)
+                      : [{ startDate: detailTarget.serviceStartDate || detailTarget.receiptDate, endDate: detailTarget.resignationDate || null, status: effectiveUserStatus(detailTarget), reason: detailTarget.terminationReason || detailTarget.txtUMemostop }],
+                    "서비스중",
+                  ).map((line) => <p key={line} className="rounded-md border-l-4 border-primary bg-muted/30 px-3 py-2 text-sm">{line}</p>)}
                 </CardContent>
               </Card>
 
@@ -3179,6 +2734,7 @@ const UserManagement = () => {
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-sm font-semibold">📝 상담 이력 ({selectedCounselingLogs.length}건)</CardTitle>
+                    <CounselingHandwritingEntry targetType="이용자" targetId={detailTarget.id} targetName={detailTarget.name} />
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {selectedCounselingLogs.length === 0 ? (
@@ -3212,7 +2768,6 @@ const UserManagement = () => {
                     }}>＋ 기록 추가</Button>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <AddHistoricalMatch key={detailTarget.id} userId={detailTarget.id} users={users} workers={workers} onSaved={(userId, history) => setDetailTarget((current) => current?.id === userId ? { ...current, matchingHistory: history } : current)} />
                     {selectedMatchingLogs.length === 0 ? (
                       <p className="text-sm text-muted-foreground">기록된 매칭 이력이 없습니다.</p>
                     ) : (
@@ -3241,7 +2796,7 @@ const UserManagement = () => {
                             </div>
                             <div className="flex gap-1">
                               <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setMatchHistoryForm({type: match.type, workerId: match.workerId, workerName: match.workerName, workerPhone: match.workerPhone, date: match.date, endDate: match.endDate || "", attemptDate: match.attemptDate || match.date, attemptResult: match.attemptResult || match.notes || "", failureReason: match.failureReason || "기타", reason: match.reason || "추가", reasonDetail: match.reasonDetail || "", notes: match.notes || "", serviceSchedule: match.serviceSchedule || detailTarget.assignmentSchedules?.[match.workerId] || []}); setEditingMatchHistoryId(match.id || null); setMatchHistoryDialogOpen(true); }}>✏️</Button>
-                              {match.id && <Button size="sm" variant="ghost" onClick={async (e) => { e.stopPropagation(); if (match.endDate) { toast({ title: "종료된 매칭은 이용자 상세에서 취소해주세요", description: "활동지원사별 서비스 기간의 매칭 등록 취소를 사용하면 현재 배정을 보존합니다.", variant: "destructive" }); return; } if (!confirm("정말 이 기록(또는 인원)을 삭제하시겠습니까? 연결된 매칭 이력도 함께 정리됩니다.")) return; await deleteMatchingHistoryAndSync({ ...match, id: match.id }); toast({ title: "매칭 이력 삭제 및 배정 정보 동기화 완료" }); }}>삭제</Button>}
+                              {match.id && <Button size="sm" variant="ghost" onClick={async (e) => { e.stopPropagation(); if (!confirm("정말 이 기록(또는 인원)을 삭제하시겠습니까? 연결된 매칭 이력도 함께 정리됩니다.")) return; await deleteMatchingHistoryAndSync({ ...match, id: match.id }); toast({ title: "매칭 이력 삭제 및 배정 정보 동기화 완료" }); }}>삭제</Button>}
                             </div>
                           </div>
                           {expandedMatchId === match.id && (
@@ -3259,7 +2814,6 @@ const UserManagement = () => {
               </MobileDetailDialogBody>
               <MobileDetailDialogFooter>
                 <Button variant="destructive" onClick={() => { if (detailTarget) { setDeleteTarget(detailTarget); setDetailTarget(null); } }}>삭제</Button>
-                <Button variant="outline" onClick={() => detailTarget && navigate("/terminations?userId=" + encodeURIComponent(detailTarget.id))}>종결승인서</Button>
                 <Button variant="outline" onClick={() => detailTarget && navigate("/salary-changes?userId=" + detailTarget.id)}>급여변경</Button>
                 <Button variant="outline" onClick={() => detailTarget && startEdit(detailTarget)}>수정</Button>
                 <Button onClick={() => setDetailTarget(null)}>닫기</Button>
@@ -3270,11 +2824,11 @@ const UserManagement = () => {
       
             {/* 매칭 히스토리 추가/수정 다이얼로그 */}
             <Dialog open={matchHistoryDialogOpen} onOpenChange={setMatchHistoryDialogOpen}>
-              <DialogContent className="flex max-h-[90dvh] w-[95vw] max-w-3xl flex-col overflow-hidden" onPointerDownOutside={(event) => event.preventDefault()}>
-                <DialogHeader className="shrink-0">
+              <DialogContent className="max-w-3xl w-[95vw]" onPointerDownOutside={(event) => event.preventDefault()}>
+                <DialogHeader>
                   <DialogTitle>{editingMatchHistoryId ? "매칭 이력 수정" : "매칭 이력 추가"}</DialogTitle>
                 </DialogHeader>
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
+                <div className="space-y-3">
                   <div>
                     <label className="text-sm font-medium">구분</label>
                     <Select value={matchHistoryForm?.type || "매칭"} onValueChange={(v) => matchHistoryForm && setMatchHistoryForm({...matchHistoryForm, type: v})}>
@@ -3289,7 +2843,41 @@ const UserManagement = () => {
                   </div>
                   <div>
                     <label className="text-sm font-medium">활동지원사</label>
-                    <SearchableNameSelect label="매칭 이력 활동지원사" value={matchHistoryForm?.workerId || ""} onValueChange={(id) => { const worker = workers.find((item) => item.id === id); setMatchHistoryForm((current) => current ? { ...current, workerId: id, workerName: worker?.name || "", workerPhone: worker?.phone || "", serviceSchedule: current.workerId === id ? current.serviceSchedule : [] } : current); }} options={workers.map((worker) => ({ id: worker.id, name: worker.name, detail: [worker.phone || "연락처 없음", worker.contractStatus].filter(Boolean).join(" · ") }))} />
+                    <Popover open={isMatchWorkerSearchOpen} onOpenChange={setIsMatchWorkerSearchOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={isMatchWorkerSearchOpen}
+                          className="mt-1 w-full justify-between"
+                        >
+                          {selectedMatchHistoryWorker ? labelWithLast4(selectedMatchHistoryWorker.name, selectedMatchHistoryWorker.phone) : "활동지원사 이름 검색 및 선택"}
+                          <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-[min(420px,90vw)] p-0">
+                        <Command>
+                          <CommandInput placeholder="이름 또는 연락처 일부로 검색..." />
+                          <CommandList>
+                            <CommandEmpty>검색 결과가 없습니다.</CommandEmpty>
+                            <CommandGroup>
+                              {workers.filter((worker) => !isWorkerRetired(worker) || worker.id === matchHistoryForm?.workerId).map((worker) => (
+                                <CommandItem
+                                  key={worker.id}
+                                  value={`${worker.name} ${worker.phone}`}
+                                  onSelect={() => selectMatchHistoryWorker(worker)}
+                                >
+                                  <div className="flex flex-col">
+                                    <span className="font-medium">{labelWithLast4(worker.name, worker.phone)}</span>
+                                    <span className="text-xs text-muted-foreground">{worker.contractStatus} · {worker.experience || "경력 미등록"}</span>
+                                  </div>
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                   {matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패" ? (
                     <div className="space-y-3 rounded-md border p-3">
@@ -3356,74 +2944,24 @@ const UserManagement = () => {
                     <Input placeholder="비고 입력" value={matchHistoryForm?.notes || ""} onChange={(e) => matchHistoryForm && setMatchHistoryForm({...matchHistoryForm, notes: e.target.value})} />
                   </div>
                 </div>
-                <div className="sticky bottom-0 flex shrink-0 justify-end gap-2 border-t bg-background pt-3">
+                <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setMatchHistoryDialogOpen(false)}>취소</Button>
                   <Button disabled={!matchHistoryForm?.workerId || ((matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패") ? !matchHistoryForm?.attemptDate || !matchHistoryForm?.attemptResult.trim() : !matchHistoryForm?.date)} onClick={async () => {
                     if (!matchHistoryForm || !detailTarget) return;
                     const w = workers.find(x => x.id === matchHistoryForm.workerId);
                     if (!w?.id) return;
                     const isAttempt = matchHistoryForm.type === "시도" || matchHistoryForm.type === "실패";
-                    const previousLog = editingMatchHistoryId ? matchingLogs.find((record) => record.id === editingMatchHistoryId) : undefined;
-                    if (previousLog && (previousLog.endDate || previousLog.type === "해제")) {
-                      toast({ title: "종료된 매칭 기간은 이용자 상세에서 수정해주세요", description: "활동지원사별 서비스 기간의 '기간 수정'을 이용하면 현재 배정을 보호합니다.", variant: "destructive" });
-                      return;
-                    }
-                    if (!isAttempt && matchHistoryForm.endDate && matchHistoryForm.endDate < matchHistoryForm.date) {
-                      toast({ title: "서비스 종료일을 확인해주세요", description: "종료일은 시작일보다 빠를 수 없습니다.", variant: "destructive" });
-                      return;
-                    }
-                    const latestDetailTarget = users.find((user) => user.id === detailTarget.id) || detailTarget;
-                    const existingCurrent = getCurrentMatchingEntry(latestDetailTarget);
+                    const existingCurrent = getCurrentMatchingEntry(detailTarget);
                     const isEnded = !isAttempt && (!!matchHistoryForm.endDate || matchHistoryForm.type === "해제");
-                    if (!editingMatchHistoryId && isEnded && (matchHistoryForm.endDate || matchHistoryForm.date) < new Date().toLocaleDateString("sv-SE")) {
-                      toast({ title: "과거 매칭은 별도로 추가해주세요", description: "매칭 이력의 '과거 매칭 이력 추가'를 사용하면 현재 배정과 시간표가 유지됩니다. 현재 서비스 종료는 서비스 종료/교체에서 처리해주세요.", variant: "destructive" });
-                      return;
-                    }
-                    let recontractPatch: Partial<ServiceUser> = {};
-                    let rehirePatch: Partial<Worker> = {};
-                    if (!isAttempt && !isEnded && effectiveUserStatus(detailTarget) === "계약해지") {
-                      if (!window.confirm(`${matchHistoryForm.date}부터 이용자를 재계약하시겠습니까? 기존 계약 종료 이력은 보존됩니다.`)) return;
-                      try { recontractPatch = prepareUserRecontract(detailTarget, matchHistoryForm.date); }
-                      catch (error) { toast({ title: "재계약 날짜를 확인해주세요", description: error instanceof Error ? error.message : "계약 이력을 확인해주세요.", variant: "destructive" }); return; }
-                    }
-                    if (!isAttempt && !isEnded && isWorkerRetired(w)) {
-                      if (!window.confirm(`${w.name} 활동지원사를 ${matchHistoryForm.date}부터 재입사 처리하시겠습니까? 기존 퇴사 이력은 보존됩니다.`)) return;
-                      try { rehirePatch = prepareWorkerRehire(w, matchHistoryForm.date); }
-                      catch (error) { toast({ title: "재입사 날짜를 확인해주세요", description: error instanceof Error ? error.message : "근무 이력을 확인해주세요.", variant: "destructive" }); return; }
-                    }
                     const eventDate = isAttempt ? matchHistoryForm.attemptDate : matchHistoryForm.date;
-                    const currentIds = [...new Set([...(latestDetailTarget.assignedHelperIds || []), ...(latestDetailTarget.assigned_workers || [])])];
+                    const currentIds = detailTarget.assignedHelperIds || [];
                     const prospectiveIds = isEnded
                       ? currentIds.filter((id) => id !== matchHistoryForm.workerId)
                       : Array.from(new Set([...currentIds, matchHistoryForm.workerId]));
                     const prospectiveSchedules = {
-                      ...(latestDetailTarget.assignmentSchedules || {}),
+                      ...(detailTarget.assignmentSchedules || {}),
                       ...(!isEnded ? { [matchHistoryForm.workerId]: matchHistoryForm.serviceSchedule } : {}),
                     };
-                    if (!isEnded && currentIds.length === 1 && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
-                      prospectiveSchedules[currentIds[0]] = latestDetailTarget.weeklySchedule;
-                    }
-                    const latestActiveLogs = matchingLogs
-                      .filter((record) => record.userId === latestDetailTarget.id && record.type === "매칭" && !record.endDate)
-                      .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)));
-                    const latestScheduleByWorker = new Map<string, WeeklySchedule[]>();
-                    for (const record of latestActiveLogs) {
-                      if (record.workerId && record.serviceSchedule
-                        && !Object.prototype.hasOwnProperty.call(prospectiveSchedules, record.workerId)
-                        && !latestScheduleByWorker.has(record.workerId)) {
-                        latestScheduleByWorker.set(record.workerId, record.serviceSchedule);
-                      }
-                    }
-                    for (const entry of latestDetailTarget.matchingHistory || []) {
-                      if (entry.workerId && !entry.serviceEndDate && entry.serviceSchedule
-                        && !Object.prototype.hasOwnProperty.call(prospectiveSchedules, entry.workerId)
-                        && !latestScheduleByWorker.has(entry.workerId)) {
-                        latestScheduleByWorker.set(entry.workerId, entry.serviceSchedule);
-                      }
-                    }
-                    for (const [workerId, schedule] of latestScheduleByWorker) {
-                      prospectiveSchedules[workerId] = schedule;
-                    }
                     if (!isAttempt && !isEnded && prospectiveIds.length > 1) {
                       const missingIds = getMissingAssignmentScheduleIds(prospectiveIds, prospectiveSchedules);
                       if (!editingMatchHistoryId && missingIds.length > 0) {
@@ -3480,13 +3018,7 @@ const UserManagement = () => {
                       return;
                     }
 
-                    const storedEntries = detailTarget.matchingHistory || [];
-                    const derivedEntries = getDocumentMatchingEntries(detailTarget).filter((entry) => !storedEntries.some((stored) => stored.workerId === entry.workerId));
-                    const existingEntries = [...storedEntries, ...derivedEntries]
-                      .filter((entry) => entry.workerId !== matchHistoryForm.workerId || (entry.serviceEndDate && entry.serviceStartDate !== matchHistoryForm.date))
-                      .map((entry) => !isEnded && currentIds.length === 1 && entry.workerId === currentIds[0] && !entry.serviceEndDate && hasServiceSchedule(latestDetailTarget.weeklySchedule)
-                        ? { ...entry, serviceSchedule: latestDetailTarget.weeklySchedule, updatedAt: new Date().toISOString() }
-                        : entry);
+                    const existingEntries = getDocumentMatchingEntries(detailTarget).filter((entry) => entry.workerId !== matchHistoryForm.workerId);
                     const nextEntry: DocumentMatchingHistoryEntry = {
                       id: editingMatchHistoryId || `${matchHistoryForm.workerId}-${matchHistoryForm.date}`,
                       workerId: matchHistoryForm.workerId,
@@ -3506,9 +3038,6 @@ const UserManagement = () => {
                       .map((entry) => entry.workerId);
                     const arrays = buildHelperArraysFromIds(Array.from(new Set(activeIds)), workers);
                     const nextAssignmentSchedules = { ...(detailTarget.assignmentSchedules || {}) };
-                    if (!isEnded && currentIds.length === 1 && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
-                      nextAssignmentSchedules[currentIds[0]] = latestDetailTarget.weeklySchedule;
-                    }
                     if (isEnded) delete nextAssignmentSchedules[matchHistoryForm.workerId];
                     else nextAssignmentSchedules[matchHistoryForm.workerId] = matchHistoryForm.serviceSchedule;
                     const userPayload: Partial<ServiceUser> = {
@@ -3521,21 +3050,11 @@ const UserManagement = () => {
                       contractStatus: detailTarget.contractStatus === "계약해지" || detailTarget.contractStatus === "타기관 계약" || detailTarget.contractStatus === "보류"
                         ? detailTarget.contractStatus
                         : arrays.ids.length > 0 ? "서비스중" : "대기",
-                      ...recontractPatch,
                     };
                     await update(detailTarget.id, userPayload);
                     await syncUserToWorkers(detailTarget.id, { ...detailTarget, ...userPayload }, workers, detailTarget.assignedHelperIds || [], updateWorker);
-                    if (!isEnded && currentIds.length === 1 && currentIds[0] !== matchHistoryForm.workerId && hasServiceSchedule(latestDetailTarget.weeklySchedule)) {
-                      const previousWorkerId = currentIds[0];
-                      const previousEntry = existingEntries.find((entry) => entry.workerId === previousWorkerId && !entry.serviceEndDate);
-                      const previousLogs = matchingLogs.filter((record) => record.userId === detailTarget.id && record.workerId === previousWorkerId && record.type === "매칭" && !record.endDate);
-                      const logsToUpdate = previousEntry
-                        ? previousLogs.filter((record) => record.date === previousEntry.serviceStartDate)
-                        : previousLogs;
-                      await Promise.all((logsToUpdate.length ? logsToUpdate : previousLogs).filter((record) => record.id).map((record) => updateMatchingHistory(record.id!, { serviceSchedule: latestDetailTarget.weeklySchedule })));
-                    }
                     if (!isEnded) {
-                      await updateWorker(matchHistoryForm.workerId, { ...rehirePatch, contractStatus: "근무중", serviceStartDate: matchHistoryForm.date, serviceEndDate: null, retirementDate: "", resignationDate: "" });
+                      await updateWorker(matchHistoryForm.workerId, { contractStatus: "근무중", serviceStartDate: matchHistoryForm.date, serviceEndDate: null, retirementDate: "", resignationDate: "" });
                     } else {
                       await updateWorker(matchHistoryForm.workerId, { contractStatus: (w.assignedUserIds || []).length > 0 ? "근무중" : "대기", serviceEndDate: matchHistoryForm.endDate || matchHistoryForm.date });
                     }
