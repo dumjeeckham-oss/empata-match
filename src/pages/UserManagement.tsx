@@ -278,7 +278,7 @@ const UserManagement = () => {
   const [isMatchWorkerSearchOpen, setIsMatchWorkerSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [isCustomVoucher, setIsCustomVoucher] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<(ServiceUser & { id: string }) | null>(null);
@@ -1708,7 +1708,10 @@ const UserManagement = () => {
   return (
     <div>
       <div className="sticky top-0 z-30 -mx-3 mb-2 flex flex-col items-start gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="page-header mb-0">이용자 관리</h1>
+        <div className="flex min-w-0 w-full items-center gap-3 sm:w-auto sm:flex-1">
+          <h1 className="page-header mb-0 shrink-0">이용자 관리</h1>
+          <Input className="h-9 min-w-0 max-w-md" placeholder="이름·연락처 또는 담당 활동지원사로 검색..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>📥 업로드양식</Button>
           <BulkUploadDialog
@@ -2140,7 +2143,6 @@ const UserManagement = () => {
             </CardHeader>
             <CardContent className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.85fr)]">
               <div className="min-w-0 space-y-4">
-                <Input placeholder="이름·연락처 또는 담당 활동지원사로 검색..." value={search} onChange={(e) => setSearch(e.target.value)} />
                 <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full overflow-x-auto">
                   <TabsList className="min-w-max">
                     <TabsTrigger value="all">전체 {users.length}</TabsTrigger>
@@ -2157,14 +2159,14 @@ const UserManagement = () => {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="shrink-0 md:hidden"
-                    aria-expanded={isMobileSummaryOpen}
-                    onClick={() => setIsMobileSummaryOpen((open) => !open)}
+                    className="shrink-0"
+                    aria-expanded={isSummaryOpen}
+                    onClick={() => setIsSummaryOpen((open) => !open)}
                   >
-                    {isMobileSummaryOpen ? "접기" : "펼치기"}
+                    {isSummaryOpen ? "접기" : "펼치기"}
                   </Button>
                 </CardHeader>
-                <CardContent className={isMobileSummaryOpen ? "block" : "hidden md:block"}>
+                <CardContent className={isSummaryOpen ? "block" : "hidden md:block"}>
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                     <button type="button" onClick={() => openUserSummaryModal("contracts")} className="rounded-lg border bg-muted/30 p-3 text-left transition hover:shadow-md cursor-pointer">
                       <p className="text-xs text-muted-foreground">3개월 신규 계약</p>
