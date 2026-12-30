@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { Timestamp, db } from "@/lib/firebase";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { syncUserToWorkers } from "@/lib/assignments";
+import { buildHelperArraysFromIds, syncUserToWorkers } from "@/lib/assignments";
 import { buildHandoverDocumentHistory, findExistingMatchForHandover, getReusableHandoverText } from "@/lib/handoverHistory";
 import { findHistoricalWorkers, resolveHistoricalWorker } from "@/lib/handoverBackfill";
 import dongbaekLogo from "@/assets/dongbaek-logo.png";
@@ -329,6 +329,14 @@ export default function Handovers() {
           serviceStartDate: entry.workerId === nextWorker.id && entry.serviceStartDate === existingDoc.takeoverDate ? takeoverDate : entry.serviceStartDate,
         }))
         : updatedDocumentHistory;
+      const newHelperIds = Array.from(new Set([
+        ...(selectedUser.assignedHelperIds || []).filter((workerId) => workerId !== prevWorker?.id),
+        nextWorker.id!,
+      ]));
+      const newHelperArrays = buildHelperArraysFromIds(newHelperIds, workers);
+      const updatedAssignmentSchedules = { ...(selectedUser.assignmentSchedules || {}) };
+      if (prevWorker?.id && prevWorker.id !== nextWorker.id) delete updatedAssignmentSchedules[prevWorker.id];
+      updatedAssignmentSchedules[nextWorker.id!] = transferredSchedule;
 
       const payload: Omit<HandoverDocument, "id"> = {
         historicalRecordOnly: historyOnly,
@@ -371,14 +379,13 @@ export default function Handovers() {
         await updateHandover(editingId, payload);
         // 데이터 동기화 로직 (수정 시에도 담당 활동지원사 변경 반영)
         const prevHelperIds = selectedUser.assignedHelperIds ?? [];
-        const newHelperIds = [nextWorker.id!];
         const updatedUserEdit: Partial<ServiceUser> = {
           assignedHelperIds: newHelperIds,
           assigned_workers: newHelperIds,
-          assignedHelperNames: [nextWorker.name],
-          assignedHelperPhones: [nextWorker.phone],
+          assignedHelperNames: newHelperArrays.names,
+          assignedHelperPhones: newHelperArrays.phones,
           matchingHistory: correctedDocumentHistory,
-          assignmentSchedules: { [nextWorker.id!]: transferredSchedule },
+          assignmentSchedules: updatedAssignmentSchedules,
           contractStatus: "서비스중",
           resignationDate: "",
         };
@@ -414,14 +421,13 @@ export default function Handovers() {
         
         // Update user assignment on edit as well
         const prevHelperIds = selectedUser.assignedHelperIds ?? [];
-        const newHelperIds = [nextWorker.id!];
         const updatedUser: Partial<ServiceUser> = {
           assignedHelperIds: newHelperIds,
           assigned_workers: newHelperIds,
-          assignedHelperNames: [nextWorker.name],
-          assignedHelperPhones: [nextWorker.phone],
+          assignedHelperNames: newHelperArrays.names,
+          assignedHelperPhones: newHelperArrays.phones,
           matchingHistory: correctedDocumentHistory,
-          assignmentSchedules: { [nextWorker.id!]: transferredSchedule },
+          assignmentSchedules: updatedAssignmentSchedules,
           contractStatus: "서비스중",
           resignationDate: "",
         };

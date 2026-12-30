@@ -1373,6 +1373,28 @@ const UserManagement = () => {
     return active[0] || null;
   };
 
+  // 인계인수 이전 데이터나 레거시 데이터에서 assignedHelperIds가 일부 누락되어도
+  // 현재 서비스 중인 활동지원사를 매칭 이력과 활동지원사 측 배정 정보로 복원해 표시한다.
+  const getCurrentAssignedHelperIds = (user: ServiceUser & { id: string }): string[] => {
+    const historyActiveIds = getDocumentMatchingEntries(user)
+      .filter((entry) => entry.serviceEndDate === null || entry.serviceEndDate === "")
+      .map((entry) => entry.workerId)
+      .filter(Boolean);
+    const workerSideIds = workers
+      .filter((worker) => {
+        const assignedUserIds = Array.isArray(worker.assignedUserIds)
+          ? worker.assignedUserIds
+          : (Array.isArray(worker.assigned_users) ? worker.assigned_users : []);
+        return !!worker.id && assignedUserIds.includes(user.id) && !isWorkerRetired(worker);
+      })
+      .map((worker) => worker.id as string);
+    return Array.from(new Set([
+      ...(user.assignedHelperIds || []),
+      ...historyActiveIds,
+      ...workerSideIds,
+    ]));
+  };
+
   const formatCurrentHelper = (user: ServiceUser & { id: string }): string => {
     const current = getCurrentMatchingEntry(user);
     if (!current) return "";
@@ -1383,10 +1405,13 @@ const UserManagement = () => {
   const getUserWorkerSchedule = (user: ServiceUser & { id: string }, workerId: string) => {
     const savedSchedule = user.assignmentSchedules?.[workerId];
     if (savedSchedule?.length) return savedSchedule;
+    const historySchedule = (user.matchingHistory || [])
+      .filter((entry) => entry.workerId === workerId && entry.serviceSchedule?.length)
+      .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)))[0]?.serviceSchedule;
     const matchingSchedule = matchingLogs
       .filter((record) => record.userId === user.id && record.workerId === workerId && record.type === "매칭" && record.serviceSchedule?.length)
       .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)))[0]?.serviceSchedule;
-    return matchingSchedule || ((user.assignedHelperIds || []).length === 1 ? user.weeklySchedule : undefined);
+    return matchingSchedule || historySchedule || (getCurrentAssignedHelperIds(user).length === 1 ? user.weeklySchedule : undefined);
   };
 
   const getUniqueEntriesByWorker = (entries: DocumentMatchingHistoryEntry[]) => {
@@ -2958,7 +2983,7 @@ const UserManagement = () => {
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">담당 활동지원사</p>
                   <p className="font-medium">{formatCurrentHelper(detailTarget) || "없음"}</p>
-                  {(detailTarget.assignedHelperIds?.length || 0) > 1 && (
+                  {getCurrentAssignedHelperIds(detailTarget).length > 1 && (
                     <Button size="sm" variant="destructive" className="mt-2" onClick={() => openCleanupDialog(detailTarget)}>
                       ⚠️ 1:다 매칭 정돈
                     </Button>
@@ -2989,11 +3014,11 @@ const UserManagement = () => {
                     <div><p className="text-sm text-muted-foreground">희망 활동지원사</p><p className="whitespace-pre-wrap rounded-md bg-muted/30 p-3 text-sm">{detailTarget.preferredWorkerTraits || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">특이사항</p><p className="whitespace-pre-wrap rounded-md bg-muted/30 p-3 text-sm">{detailTarget.notes || "미등록"}</p></div>
                   </div>
-                  {(detailTarget.assignedHelperIds || []).length > 0 && (
+                  {getCurrentAssignedHelperIds(detailTarget).length > 0 && (
                     <div className="space-y-2">
                       <p className="text-sm font-semibold">지원사별 실제 서비스 제공시간</p>
                       <div className="grid gap-2 md:grid-cols-2">
-                        {(detailTarget.assignedHelperIds || []).map((workerId, index) => {
+                        {getCurrentAssignedHelperIds(detailTarget).map((workerId, index) => {
                           const worker = workers.find((item) => item.id === workerId);
                           const schedule = getUserWorkerSchedule(detailTarget, workerId);
                           const color = getWorkerScheduleColor(workerId, index);
@@ -3016,7 +3041,7 @@ const UserManagement = () => {
                       value={detailTarget.weeklySchedule}
                       onChange={() => undefined}
                       readOnly
-                      comparisonSchedules={(detailTarget.assignedHelperIds || []).map((workerId) => ({
+                      comparisonSchedules={getCurrentAssignedHelperIds(detailTarget).map((workerId) => ({
                         id: workerId,
                         name: workers.find((worker) => worker.id === workerId)?.name || workerId,
                         schedule: getUserWorkerSchedule(detailTarget, workerId),
