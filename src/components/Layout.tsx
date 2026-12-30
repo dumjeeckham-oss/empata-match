@@ -77,6 +77,7 @@ const preloadPath = (path: string) => {
 type WorkspaceTab = { id: number; location: Location };
 type LayoutProps = { renderWorkspace: (location: Location) => React.ReactNode };
 type IncompleteDocument = { id: string; type: string; detail: string; to: string };
+type WorkspaceOpenRequest = { pathname: string; search?: string; returnToCurrent?: boolean };
 
 const routeLabel = (pathname: string) => {
   const exact = flattenNavGroups(navGroups).find((item) => item.path === pathname);
@@ -198,6 +199,41 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     setActiveTabId(id);
     navigate("/");
   };
+
+  useEffect(() => {
+    const openRequestedWorkspace = (event: Event) => {
+      const request = (event as CustomEvent<WorkspaceOpenRequest>).detail;
+      if (!request?.pathname?.startsWith("/")) return;
+      if (tabs.length >= 5) {
+        setTabLimitMessage("작업공간은 최대 5개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
+        window.setTimeout(() => setTabLimitMessage(""), 3500);
+        return;
+      }
+      const id = nextTabId;
+      const params = new URLSearchParams(request.search || "");
+      if (request.returnToCurrent) params.set("handoverReturnTab", String(activeTabId));
+      const search = params.toString() ? `?${params.toString()}` : "";
+      setNextTabId((current) => current + 1);
+      setTabs((current) => [...current, { id, location: { ...location, pathname: request.pathname, search, hash: "", state: null, key: `workspace-${id}` } }]);
+      setActiveTabId(id);
+      navigate(`${request.pathname}${search}`);
+    };
+    window.addEventListener("dong100:open-workspace", openRequestedWorkspace);
+    return () => window.removeEventListener("dong100:open-workspace", openRequestedWorkspace);
+  }, [activeTabId, location, navigate, nextTabId, tabs.length]);
+
+  useEffect(() => {
+    const selectRequestedWorkspace = (event: Event) => {
+      const tabId = Number((event as CustomEvent<{ tabId?: number }>).detail?.tabId);
+      if (!Number.isFinite(tabId)) return;
+      const target = tabs.find((tab) => tab.id === tabId);
+      if (!target) return;
+      setActiveTabId(target.id);
+      navigate(`${target.location.pathname}${target.location.search}${target.location.hash}`, { state: target.location.state });
+    };
+    window.addEventListener("dong100:select-workspace", selectRequestedWorkspace);
+    return () => window.removeEventListener("dong100:select-workspace", selectRequestedWorkspace);
+  }, [navigate, tabs]);
 
   const selectWorkspace = (tab: WorkspaceTab) => {
     setTabLimitMessage("");

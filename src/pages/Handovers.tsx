@@ -71,6 +71,7 @@ export default function Handovers() {
   const [staffTextSaving, setStaffTextSaving] = useState(false);
   const [userId, setUserId] = useState<string>("");
   const [nextWorkerId, setNextWorkerId] = useState<string>("");
+  const [pendingSuccessorId, setPendingSuccessorId] = useState<string>("");
   const [selectedPrevWorkerId, setSelectedPrevWorkerId] = useState<string>("");
   const [prevSearchEditing, setPrevSearchEditing] = useState(false);
   
@@ -85,6 +86,31 @@ export default function Handovers() {
 
   const selectedUser = useMemo(() => users.find((u) => u.id === userId), [users, userId]);
   const nextWorker = useMemo(() => workers.find((w) => w.id === nextWorkerId), [workers, nextWorkerId]);
+
+  useEffect(() => {
+    const handleWorkspaceSelection = (event: Event) => {
+      const detail = (event as CustomEvent<{ newlyRegisteredWorkerId?: string }>).detail;
+      if (detail?.newlyRegisteredWorkerId) setPendingSuccessorId(detail.newlyRegisteredWorkerId);
+    };
+    window.addEventListener("dong100:select-workspace", handleWorkspaceSelection);
+    return () => window.removeEventListener("dong100:select-workspace", handleWorkspaceSelection);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingSuccessorId) return;
+    const worker = workers.find((item) => item.id === pendingSuccessorId);
+    if (!worker) return;
+    setNextWorkerId(worker.id);
+    setTakeoverPersonName(worker.name);
+    setPendingSuccessorId("");
+  }, [pendingSuccessorId, workers]);
+
+  const openNewSuccessorRegistration = () => {
+    window.dispatchEvent(new CustomEvent("dong100:open-workspace", {
+      detail: { pathname: "/workers", search: "?handoverReturn=1", returnToCurrent: true },
+    }));
+    toast({ title: "새 작업 탭을 열었습니다", description: "활동지원사를 등록한 뒤 기존 인계인수서 작업 탭에서 이어서 작성하세요." });
+  };
 
   const requestedOldWorkerId = searchParams.get("oldWorkerId") || searchParams.get("prevWorkerId") || "";
   const prevWorkerId = selectedPrevWorkerId || (prevSearchEditing ? "" : ((userId && userId === searchParams.get("userId") ? requestedOldWorkerId : "") || selectedUser?.assignedHelperIds?.[0] || selectedUser?.assigned_workers?.[0] || ""));
@@ -825,6 +851,10 @@ export default function Handovers() {
             <div>
               <Label>인수자(후임 활동지원사) 검색 및 선택 *</Label>
               <SearchableNameSelect label="인수자 후임 활동지원사" value={nextWorkerId} onValueChange={(id) => { setNextWorkerId(id); setTakeoverPersonName(workers.find((worker) => worker.id === id)?.name || ""); }} options={workers.filter((worker) => historyOnly || canWorkerReceiveMatching(worker)).map((worker) => ({ id: worker.id, name: worker.name, detail: `${worker.phone || "연락처 없음"} · ${getWorkerOperationalStatus(worker)}` }))} placeholder="활동지원사 이름 또는 연락처 검색 후 선택" />
+              {!editingId && !historyOnly && (
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={openNewSuccessorRegistration}>＋ 후임 활동지원사 신규등록</Button>
+              )}
+              {!editingId && !historyOnly && <p className="mt-1 text-xs text-muted-foreground">등록 화면은 새 작업 탭에서 열리며, 등록 후 이 인계인수서 탭에서 이어서 작성할 수 있습니다.</p>}
             </div>
             <div>
               <Label>인수일 *</Label>

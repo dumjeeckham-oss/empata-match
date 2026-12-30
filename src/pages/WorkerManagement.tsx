@@ -416,6 +416,24 @@ const WorkerManagement = () => {
     setSearchParams(nextParams, { replace: true });
   }, [dialogOpen, loading, searchParams, setSearchParams, workers]);
 
+  useEffect(() => {
+    if (loading || dialogOpen || searchParams.get("handoverReturn") !== "1") return;
+    setForm(emptyWorker);
+    setRegistrationDraftId(crypto.randomUUID());
+    setEditingId(null);
+    setExplicitOks(new Set());
+    setDialogOpen(true);
+  }, [dialogOpen, loading, searchParams]);
+
+  const closeWorkerDialog = () => {
+    setDialogOpen(false);
+    if (searchParams.get("handoverReturn") !== "1") return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("handoverReturn");
+    nextParams.delete("handoverReturnTab");
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const handleAutoGeocode = async (address: string) => {
     if (!address || (form.lat && form.lng)) return;
     setGeocoding(true);
@@ -635,7 +653,7 @@ const WorkerManagement = () => {
     } else {
       const ref = await registrationHandwritingApi.register("활동지원사", registrationDraftId, payload as Record<string, unknown>);
       savedId = ref.id;
-      toast({ title: "등록 완료" });
+      toast({ title: searchParams.get("handoverReturnTab") ? "후임 활동지원사 등록 완료" : "등록 완료" });
     }
     if (savedId) {
       await syncWorkerToUsers(savedId, payload, users, prevUserIds, updateUser);
@@ -724,6 +742,17 @@ const WorkerManagement = () => {
         setCascadeDate(payload.resignationDate || new Date().toISOString().slice(0, 10));
         setCascadeTarget({ workerName: payload.name, users: linked });
       }
+    }
+
+    const handoverReturnTab = searchParams.get("handoverReturnTab");
+    if (!editingId && savedId && handoverReturnTab && Number.isFinite(Number(handoverReturnTab))) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("handoverReturn");
+      nextParams.delete("handoverReturnTab");
+      setSearchParams(nextParams, { replace: true });
+      window.dispatchEvent(new CustomEvent("dong100:select-workspace", {
+        detail: { tabId: Number(handoverReturnTab), newlyRegisteredWorkerId: savedId },
+      }));
     }
 
 
@@ -1122,7 +1151,7 @@ const WorkerManagement = () => {
           <PartialUpdateDialog<Worker & { id: string }> title="활동지원사 일괄 정보 업데이트" existing={workers} fields={WORKER_PARTIAL_UPDATE_FIELDS as any} onUpdate={(id, updates) => update(id, normalizeWorkerPartialUpdates(updates, workers.find((worker) => worker.id === id)))} />
           <Button variant="outline" size="sm" onClick={() => openWorkerSummaryModal("health")}>미검진자 모아보기</Button>
           <RegistrationHandwriting targetType="활동지원사" pendingOnly />
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={(open) => { if (open) setDialogOpen(true); else closeWorkerDialog(); }}>
             <DialogTrigger asChild>
               <Button onClick={() => { setRegistrationDraftId(crypto.randomUUID()); setForm(emptyWorker); setEditingId(null); setExplicitOks(new Set()); }}>+ 신규등록</Button>
             </DialogTrigger>
@@ -1363,7 +1392,7 @@ const WorkerManagement = () => {
                 </div>
               </div>
               <div className="sticky bottom-0 z-10 -mx-6 mt-6 flex justify-end gap-2 border-t bg-background/95 px-6 py-3 backdrop-blur">
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>취소</Button>
+                <Button variant="outline" onClick={closeWorkerDialog}>취소</Button>
                 <Button variant="outline" onClick={() => void handleTemporarySave().catch((saveError) => { console.error(saveError); toast({ title: "임시저장 실패", description: "네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>임시저장</Button>
                 <Button onClick={() => void handleSave().catch((saveError) => { console.error(saveError); const field = document.getElementById(!form.name ? "worker-name" : "worker-phone"); field?.scrollIntoView({ behavior: "smooth", block: "center" }); (field as HTMLElement | null)?.focus(); toast({ title: "활동지원사 저장 실패", description: "입력값과 네트워크 상태를 확인해 주세요.", variant: "destructive" }); })}>저장</Button>
               </div>
