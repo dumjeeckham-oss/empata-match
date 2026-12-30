@@ -215,20 +215,22 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     }));
   }, [activeTabId, location]);
 
-  const openWorkspace = () => {
+  const openWorkspaceAt = (target: Pick<Location, "pathname" | "search" | "hash">) => {
     if (tabs.length >= 20) {
       setTabLimitMessage("작업공간은 최대 20개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
       window.setTimeout(() => setTabLimitMessage(""), 3500);
       return;
     }
     const id = nextTabId;
-    const newLocation = { ...location, pathname: "/", search: "", hash: "", state: null, key: `workspace-${id}` };
+    const newLocation = { ...location, pathname: target.pathname, search: target.search, hash: target.hash, state: null, key: `workspace-${id}` };
     setNextTabId((current) => current + 1);
     setTabs((current) => [...current, { id, location: newLocation, history: [newLocation], historyIndex: 0 }]);
     setActiveTabId(id);
     pendingWorkspaceLocation.current = newLocation;
     navigate(`${newLocation.pathname}${newLocation.search}`);
   };
+
+  const openWorkspace = () => openWorkspaceAt({ pathname: "/", search: "", hash: "" });
 
   useEffect(() => {
     const openRequestedWorkspace = (event: Event) => {
@@ -301,7 +303,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       window.open(item.href, "_blank", "noopener,noreferrer");
       return;
     }
-    window.open(getWorkspaceWindowUrl({ pathname: item.path, search: "", hash: "" }), "_blank", "noopener,noreferrer");
+    openWorkspaceAt({ pathname: item.path, search: "", hash: "" });
   };
 
   const handleTabDragStart = (event: React.DragEvent<HTMLButtonElement>, tabId: number) => {
