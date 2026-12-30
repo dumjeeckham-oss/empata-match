@@ -1724,6 +1724,29 @@ const UserManagement = () => {
     );
   };
 
+  // 인력 변경은 특정 이력 type이 아니라, 같은 이용자에게 서로 다른 활동지원사가
+  // 서로 다른 기간으로 기록되어 있는지로 판단한다. 기존 데이터처럼 해제 이력이
+  // 따로 있는 경우와 종료일이 누락된 과거 매칭도 모두 인계인수서 작성 대상에 포함한다.
+  const hasPersonnelChange = (match: MatchingHistoryRecord) => {
+    const workerIds = Array.from(new Set(selectedMatchingLogs.map((entry) => entry.workerId).filter(Boolean)));
+    if (workerIds.length < 2) return false;
+
+    const hasExplicitTransition = selectedMatchingLogs.some((entry) =>
+      Boolean(entry.endDate) ||
+      entry.type === "해제" ||
+      entry.reason === "인계" ||
+      entry.reason === "교체" ||
+      String(entry.notes || entry.reasonDetail || "").includes("인계") ||
+      String(entry.notes || entry.reasonDetail || "").includes("교체")
+    );
+    const hasDifferentServicePeriods = new Set(
+      selectedMatchingLogs
+        .filter((entry) => entry.workerId)
+        .map((entry) => `${entry.workerId}:${entry.date || ""}:${entry.endDate || ""}`)
+    ).size > 1;
+    return hasExplicitTransition || hasDifferentServicePeriods || Boolean(match.endDate);
+  };
+
   const openHandoverFromMatch = (match: MatchingHistoryRecord) => {
     const params = new URLSearchParams({
       userId: match.userId,
@@ -3042,7 +3065,7 @@ const UserManagement = () => {
                     ) : (
                       selectedMatchingLogs.map((match) => {
                         const handoverDoc = getHandoverForMatch(match);
-                        const needsHandover = !handoverDoc && (match.type === "해제" || match.reason === "인계" || match.reason === "교체" || !!match.endDate);
+                        const needsHandover = !handoverDoc && hasPersonnelChange(match);
                         const matchSchedule = match.serviceSchedule || getUserWorkerSchedule(detailTarget, match.workerId);
                         const scheduleColor = getWorkerScheduleColor(match.workerId);
                         return (
