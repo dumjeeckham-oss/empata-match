@@ -59,7 +59,7 @@ import { getComparableDateValue, getFormattedDuration } from "@/lib/utils";
 import { isWithinRecentMonths } from "@/lib/dashboardStats";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { buildServiceProviderHistorySegments, getFirstServiceStartDate, isRecontractedUser } from "@/lib/serviceHistory";
-import { formatRequiredVoucherGap } from "@/lib/serviceHours";
+import { calculateWeeklyScheduleHours, formatRequiredVoucherGap } from "@/lib/serviceHours";
 import { findAssignmentScheduleConflict, formatUserServiceScheduleOverview, getMissingAssignmentScheduleIds, hasServiceSchedule, updateAssignmentSchedule } from "@/lib/serviceSchedule";
 import { formatScheduleSummary } from "@/lib/workBoard";
 import { collapseHandoverDuplicateMatches } from "@/lib/handoverHistory";
@@ -1402,7 +1402,7 @@ const UserManagement = () => {
     return last4 ? `${current.workerName}(${last4})` : current.workerName;
   };
 
-  const getUserWorkerSchedule = (user: ServiceUser & { id: string }, workerId: string) => {
+  const getStoredUserWorkerSchedule = (user: ServiceUser & { id: string }, workerId: string) => {
     const savedSchedule = user.assignmentSchedules?.[workerId];
     if (savedSchedule?.length) return savedSchedule;
     const historySchedule = (user.matchingHistory || [])
@@ -1411,7 +1411,31 @@ const UserManagement = () => {
     const matchingSchedule = matchingLogs
       .filter((record) => record.userId === user.id && record.workerId === workerId && record.type === "매칭" && record.serviceSchedule?.length)
       .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)))[0]?.serviceSchedule;
-    return matchingSchedule || historySchedule || (getCurrentAssignedHelperIds(user).length === 1 ? user.weeklySchedule : undefined);
+    return matchingSchedule || historySchedule;
+  };
+
+  const getUserWorkerSchedule = (user: ServiceUser & { id: string }, workerId: string) => {
+    const storedSchedule = getStoredUserWorkerSchedule(user, workerId);
+    if (storedSchedule?.length) return storedSchedule;
+
+    const activeHelperIds = getCurrentAssignedHelperIds(user);
+    if (activeHelperIds.length === 1) return user.weeklySchedule;
+
+    // 기존 1:1 이용자는 주간시간이 weeklySchedule에만 저장되어 있다가
+    // 1:다로 변경될 수 있다. 이때 새 지원사의 시간이 이미 저장되어 있고
+    // 기존 지원사 한 명만 비어 있으면 weeklySchedule을 기존 지원사에 연결한다.
+    const missingScheduleIds = activeHelperIds.filter((id) => !getStoredUserWorkerSchedule(user, id)?.length);
+    return missingScheduleIds.length === 1 && missingScheduleIds[0] === workerId
+      ? user.weeklySchedule
+      : undefined;
+  };
+
+  const getAssignedHelperScheduleHours = (user: ServiceUser & { id: string }) => {
+    const weeklyHours = getCurrentAssignedHelperIds(user).reduce(
+      (total, workerId) => total + calculateWeeklyScheduleHours(getUserWorkerSchedule(user, workerId)),
+      0,
+    );
+    return { weeklyHours, monthlyHours: weeklyHours * 4 };
   };
 
   const getUniqueEntriesByWorker = (entries: DocumentMatchingHistoryEntry[]) => {
@@ -3050,6 +3074,15 @@ const UserManagement = () => {
                     <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground">
                       {formatRequiredVoucherGap(detailTarget)}
                     </div>
+                    {getCurrentAssignedHelperIds(detailTarget).length > 1 && (() => {
+                      const { weeklyHours, monthlyHours } = getAssignedHelperScheduleHours(detailTarget);
+                      const formatHours = (hours: number) => Number.isInteger(hours) ? String(hours) : hours.toFixed(1).replace(/\.0$/, "");
+                      return (
+                        <div className="mt-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+                          활동지원사 합산 서비스시간: 주 {formatHours(weeklyHours)}시간 / 월 {formatHours(monthlyHours)}시간
+                        </div>
+                      );
+                    })()}
                   </div>
                 </CardContent>
               </Card>              <Card>
