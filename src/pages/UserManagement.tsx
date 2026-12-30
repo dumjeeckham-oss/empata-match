@@ -1332,6 +1332,32 @@ const UserManagement = () => {
           : entry.serviceEndDate;
       if (effectiveEnd !== entry.serviceEndDate) byWorker.set(workerId, { ...entry, serviceEndDate: effectiveEnd || null });
     }
+
+    // 인계인수서를 수정하면 해당 문서의 날짜가 서비스 기간의 최신 기준이다.
+    // 과거에 잘못된 날짜로 생성된 매칭 이력이 남아 있어도 상세 화면에는 수정된
+    // 인계일·인수일이 표시되도록 문서 수정 시각이 최신인 순서로 덮어쓴다.
+    const handoverDateDocuments = handoverDocs
+      .filter((document) => document.userId === user.id && !document.historicalRecordOnly)
+      .sort((a, b) => {
+        const toMillis = (value: unknown) => {
+          if (value && typeof value === "object" && "toMillis" in value && typeof (value as { toMillis?: unknown }).toMillis === "function") {
+            return (value as { toMillis: () => number }).toMillis();
+          }
+          const parsed = new Date(String(value || "")).getTime();
+          return Number.isFinite(parsed) ? parsed : 0;
+        };
+        return toMillis(a.updatedAt) - toMillis(b.updatedAt);
+      });
+    for (const document of handoverDateDocuments) {
+      if (document.prevWorkerId && document.handoverDate) {
+        const previous = byWorker.get(document.prevWorkerId);
+        if (previous) byWorker.set(document.prevWorkerId, { ...previous, serviceEndDate: document.handoverDate });
+      }
+      if (document.nextWorkerId && document.takeoverDate) {
+        const next = byWorker.get(document.nextWorkerId);
+        if (next) byWorker.set(document.nextWorkerId, { ...next, serviceStartDate: document.takeoverDate });
+      }
+    }
     return Array.from(byWorker.values()).sort((a, b) => {
       const activeDiff = Number(a.serviceEndDate !== null) - Number(b.serviceEndDate !== null);
       if (activeDiff !== 0) return activeDiff;
