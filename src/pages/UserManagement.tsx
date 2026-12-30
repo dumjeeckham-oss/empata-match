@@ -146,6 +146,19 @@ const joinNonEmpty = (items: unknown[], fallback = "미등록") => {
 };
 
 const yesNo = (value: unknown) => (value ? "예" : "아니오");
+
+const removeUndefinedValues = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(removeUndefinedValues);
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  const timestampLike = value as { toMillis?: () => number };
+  if (typeof timestampLike.toMillis === "function") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => [key, removeUndefinedValues(item)])
+  );
+};
+
 const WORKER_SCHEDULE_COLORS = [
   { card: "border-red-300 bg-red-50/70", marker: "bg-red-500", text: "text-red-900" },
   { card: "border-blue-300 bg-blue-50/70", marker: "bg-blue-500", text: "text-blue-900" },
@@ -1481,9 +1494,10 @@ const UserManagement = () => {
           ? "서비스중"
           : "작성중",
     };
+    const safePayload = removeUndefinedValues(payload) as Partial<ServiceUser>;
 
-    await update(user.id, payload);
-    await syncUserToWorkers(user.id, { ...user, ...payload }, workers, user.assignedHelperIds || [], updateWorker);
+    await update(user.id, safePayload);
+    await syncUserToWorkers(user.id, { ...user, ...safePayload }, workers, user.assignedHelperIds || [], updateWorker);
     await updateWorker(workerId, {
       contractStatus: serviceCloseForm.workerStatus,
       serviceEndDate: serviceCloseForm.endDate,
@@ -1505,9 +1519,9 @@ const UserManagement = () => {
       notes: serviceCloseForm.reasonDetail || serviceCloseForm.reason,
     } as any);
 
-    const updatedUser = { ...user, ...payload } as ServiceUser & { id: string };
+    const updatedUser = { ...user, ...safePayload } as ServiceUser & { id: string };
     if (detailTarget?.id === user.id) setDetailTarget(updatedUser);
-    if (editingId === user.id) setForm((prev) => ({ ...prev, ...payload }));
+    if (editingId === user.id) setForm((prev) => ({ ...prev, ...safePayload }));
     resetMatchingPeriodDrafts(updatedUser);
     setServiceCloseTarget(null);
     setPostServiceEndTarget({
