@@ -197,7 +197,8 @@ export default function Handovers() {
   const recordHandoverHistory = async (
     user: ServiceUser & { id?: string },
     fromWorker: (Worker & { id?: string }) | undefined,
-    toWorker: Worker & { id?: string }
+    toWorker: Worker & { id?: string },
+    existingDocument?: HandoverDocument
   ) => {
     try {
       const note = `인계·인수서 작성 (${fromWorker?.name || "미배정"} → ${toWorker.name}) / 사유: ${reason.trim() || "-"}`;
@@ -215,12 +216,17 @@ export default function Handovers() {
           serviceSchedule: fromWorker?.id ? user.assignmentSchedules?.[fromWorker.id] : undefined,
           notes: note,
         };
-        const existingRelease = matchingLogs.find((record) =>
+        const releaseCandidates = matchingLogs.filter((record) =>
           record.userId === releaseRecord.userId &&
           record.workerId === releaseRecord.workerId &&
           record.type === "해제" &&
-          record.endDate === releaseRecord.endDate,
+          record.id
         );
+        const existingRelease = (existingDocument?.handoverDate
+          ? releaseCandidates.find((record) => record.endDate === existingDocument.handoverDate)
+          : undefined)
+          || releaseCandidates.find((record) => record.endDate === releaseRecord.endDate)
+          || releaseCandidates.find((record) => String(record.notes || "").startsWith("인계·인수서 작성"));
         if (existingRelease?.id) await updateMatchingHistory(existingRelease.id, releaseRecord);
         else await addMatchingHistory(releaseRecord);
       }
@@ -236,11 +242,21 @@ export default function Handovers() {
         serviceSchedule: (fromWorker?.id ? user.assignmentSchedules?.[fromWorker.id] : undefined) || user.weeklySchedule || [],
         notes: note,
       };
-      const existingMatch = findExistingMatchForHandover(matchingLogs, user.id!, toWorker.id!);
+      const generatedMatches = matchingLogs.filter((record) =>
+        record.userId === user.id &&
+        record.workerId === toWorker.id &&
+        record.type === "매칭" &&
+        !record.endDate &&
+        record.id &&
+        String(record.notes || "").startsWith("인계·인수서 작성")
+      );
+      const existingMatch = (existingDocument?.takeoverDate
+        ? generatedMatches.find((record) => record.date === existingDocument.takeoverDate)
+        : undefined) || generatedMatches[0] || findExistingMatchForHandover(matchingLogs, user.id!, toWorker.id!);
       if (existingMatch?.id) {
         await updateMatchingHistory(existingMatch.id, {
           ...matchingRecord,
-          date: existingMatch.date || matchingRecord.date,
+          date: existingDocument?.takeoverDate === existingMatch.date ? matchingRecord.date : (existingMatch.date || matchingRecord.date),
         });
       } else {
         await addMatchingHistory(matchingRecord);
@@ -306,6 +322,13 @@ export default function Handovers() {
         reasonDetail: reason.trim(),
         serviceSchedule: transferredSchedule,
       });
+      const correctedDocumentHistory = existingDoc
+        ? updatedDocumentHistory.map((entry) => ({
+          ...entry,
+          serviceEndDate: entry.workerId === prevWorker?.id && entry.serviceEndDate === existingDoc.handoverDate ? handoverDate : entry.serviceEndDate,
+          serviceStartDate: entry.workerId === nextWorker.id && entry.serviceStartDate === existingDoc.takeoverDate ? takeoverDate : entry.serviceStartDate,
+        }))
+        : updatedDocumentHistory;
 
       const payload: Omit<HandoverDocument, "id"> = {
         historicalRecordOnly: historyOnly,
@@ -354,7 +377,7 @@ export default function Handovers() {
           assigned_workers: newHelperIds,
           assignedHelperNames: [nextWorker.name],
           assignedHelperPhones: [nextWorker.phone],
-          matchingHistory: updatedDocumentHistory,
+          matchingHistory: correctedDocumentHistory,
           assignmentSchedules: { [nextWorker.id!]: transferredSchedule },
           contractStatus: "서비스중",
           resignationDate: "",
@@ -382,7 +405,7 @@ export default function Handovers() {
           retirementDate: "",
           resignationDate: "",
         });
-        await recordHandoverHistory(selectedUser, prevWorker, nextWorker);
+        await recordHandoverHistory(selectedUser, prevWorker, nextWorker, existingDoc);
         toast({ title: "업무 인계·인수서 수정 완료" });
 
       } else {
@@ -397,7 +420,7 @@ export default function Handovers() {
           assigned_workers: newHelperIds,
           assignedHelperNames: [nextWorker.name],
           assignedHelperPhones: [nextWorker.phone],
-          matchingHistory: updatedDocumentHistory,
+          matchingHistory: correctedDocumentHistory,
           assignmentSchedules: { [nextWorker.id!]: transferredSchedule },
           contractStatus: "서비스중",
           resignationDate: "",
