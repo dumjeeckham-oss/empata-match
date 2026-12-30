@@ -390,6 +390,7 @@ const UserManagement = () => {
     reason: "종료",
     reasonDetail: "",
   });
+  const [serviceCloseSaving, setServiceCloseSaving] = useState(false);
   const [postServiceEndTarget, setPostServiceEndTarget] = useState<{
     userId: string;
     workerId: string;
@@ -1431,19 +1432,26 @@ const UserManagement = () => {
     });
   };
 
-  const finalizeServiceClose = async () => {
+  const performServiceClose = async () => {
     if (!serviceCloseTarget) return;
     if (!serviceCloseForm.endDate) {
       toast({ title: "서비스 종료일을 입력해주세요", variant: "destructive" });
       return;
     }
     const { user, entry } = serviceCloseTarget;
-    const worker = workers.find((w) => w.id === entry.workerId);
-    if (!worker) return;
+    const normalizePhone = (phone: string) => String(phone || "").replace(/\D/g, "");
+    const worker = workers.find((item) => item.id === entry.workerId)
+      || workers.find((item) => item.name === entry.workerName && normalizePhone(item.phone) === normalizePhone(entry.workerPhone));
+    if (!worker?.id) {
+      toast({ title: "활동지원사 정보를 찾을 수 없습니다", description: "연결된 활동지원사 정보가 없어 종료 처리할 수 없습니다. 화면을 새로고침한 뒤 다시 시도해주세요.", variant: "destructive" });
+      return;
+    }
+    const workerId = worker.id;
 
     const existingEntries = getDocumentMatchingEntries(user);
     const closedEntry: DocumentMatchingHistoryEntry = {
       ...entry,
+      workerId,
       workerName: worker.name,
       workerPhone: worker.phone,
       serviceStartDate: entry.serviceStartDate || user.serviceStartDate || new Date().toISOString().slice(0, 10),
@@ -1453,11 +1461,11 @@ const UserManagement = () => {
       updatedAt: new Date().toISOString(),
     };
     const nextHistory = [
-      ...existingEntries.filter((item) => item.workerId !== entry.workerId),
+      ...existingEntries.filter((item) => item.workerId !== workerId),
       closedEntry,
     ];
     const nextActiveIds = nextHistory
-      .filter((item) => item.workerId !== entry.workerId && (item.serviceEndDate === null || item.serviceEndDate === ""))
+      .filter((item) => item.workerId !== workerId && (item.serviceEndDate === null || item.serviceEndDate === ""))
       .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)))
       .map((item) => item.workerId);
     const arrays = buildHelperArraysFromIds(nextActiveIds, workers);
@@ -1476,7 +1484,7 @@ const UserManagement = () => {
 
     await update(user.id, payload);
     await syncUserToWorkers(user.id, { ...user, ...payload }, workers, user.assignedHelperIds || [], updateWorker);
-    await updateWorker(entry.workerId, {
+    await updateWorker(workerId, {
       contractStatus: serviceCloseForm.workerStatus,
       serviceEndDate: serviceCloseForm.endDate,
       retirementDate: serviceCloseForm.workerStatus === "퇴사" ? serviceCloseForm.endDate : "",
@@ -1487,7 +1495,7 @@ const UserManagement = () => {
       userId: user.id,
       userName: user.name,
       userPhone: user.phone,
-      workerId: entry.workerId,
+      workerId,
       workerName: worker.name,
       workerPhone: worker.phone,
       date: closedEntry.serviceStartDate,
@@ -1504,11 +1512,24 @@ const UserManagement = () => {
     setServiceCloseTarget(null);
     setPostServiceEndTarget({
       userId: user.id,
-      workerId: entry.workerId,
+      workerId,
       endDate: serviceCloseForm.endDate,
       remainingActiveCount: nextActiveIds.length,
     });
     toast({ title: "서비스 종료/교체 처리 완료", description: `${worker.name} 지원사를 현재 담당에서 제외했습니다.` });
+  };
+  const finalizeServiceClose = async () => {
+    if (serviceCloseSaving) return;
+    setServiceCloseSaving(true);
+    try {
+      await performServiceClose();
+    } catch (error) {
+      console.error("Service close failed:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      toast({ title: "서비스 종료 처리 실패", description: `저장하지 못했습니다. ${message}`, variant: "destructive" });
+    } finally {
+      setServiceCloseSaving(false);
+    }
   };
   const renderMatchingPeriodEditor = (user: ServiceUser & { id: string }) => {
     const entries = getDocumentMatchingEntries(user)
@@ -2485,7 +2506,7 @@ const UserManagement = () => {
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setServiceCloseTarget(null)}>취소</Button>
-            <Button type="button" onClick={() => void finalizeServiceClose()}>서비스 종료 처리</Button>
+            <Button type="button" disabled={serviceCloseSaving} onClick={() => void finalizeServiceClose()}>{serviceCloseSaving ? "저장 중..." : "서비스 종료 처리"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
