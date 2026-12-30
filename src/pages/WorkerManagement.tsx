@@ -279,7 +279,7 @@ const formatExamStatus = (date?: string, unchecked?: boolean) => {
 const WorkerManagement = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: workersRaw, add, update, remove, loading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
-  const { data: usersRaw, update: updateUser, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
+  const { data: usersRaw, add: addUser, update: updateUser, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: counselingRecords } = useCollection<CounselingRecord>("counseling");
   const { data: matchingHistory, add: addMatchingHistory, update: updateMatchingHistory, remove: removeMatchingHistory } = useCollection<MatchingHistoryRecord>(MATCHING_HISTORY_COLLECTION);
 
@@ -328,6 +328,9 @@ const WorkerManagement = () => {
   const [matchHistoryForm, setMatchHistoryForm] = useState<{type: string; userId: string; userName: string; userPhone: string; workerId: string; date: string; endDate: string; attemptDate: string; attemptResult: string; failureReason: string; notes: string} | null>(null);
   const [editingMatchHistoryId, setEditingMatchHistoryId] = useState<string | null>(null);
   const [matchHistoryDialogOpen, setMatchHistoryDialogOpen] = useState(false);
+  const [newUserMode, setNewUserMode] = useState(false);
+  const [newlyCreatedUser, setNewlyCreatedUser] = useState<(ServiceUser & { id: string }) | null>(null);
+  const [newUserDraft, setNewUserDraft] = useState({ name: "", phone: "", serviceStartDate: new Date().toISOString().slice(0, 10) });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [supportFilter, setSupportFilter] = useState<string>("all");
@@ -1901,6 +1904,8 @@ const WorkerManagement = () => {
                     <Button size="sm" variant="outline" onClick={() => {
                       setMatchHistoryForm({type: "매칭", userId: "", userName: "", userPhone: "", workerId: detailTarget?.id || "", date: new Date().toISOString().slice(0,10), endDate: "", attemptDate: new Date().toISOString().slice(0,10), attemptResult: "", failureReason: "기타", notes: ""});
                       setEditingMatchHistoryId(null);
+                      setNewlyCreatedUser(null);
+                      setNewUserMode(false);
                       setMatchHistoryDialogOpen(true);
                     }}>＋ 기록 추가</Button>
                   </CardHeader>
@@ -1967,8 +1972,91 @@ const WorkerManagement = () => {
                     <SearchableNameSelect label="매칭 이력 이용자" value={matchHistoryForm?.userId || ""} onValueChange={(v) => {
                       if (!matchHistoryForm) return;
                       const u = users.find(x => x.id === v);
+                      setNewUserMode(false);
+                      setNewlyCreatedUser(null);
                       setMatchHistoryForm({...matchHistoryForm, userId: v, userName: u?.name || "", userPhone: u?.phone || ""});
                     }} options={users.map((u) => ({ id: u.id, name: u.name, detail: u.phone || "연락처 없음" }))} />
+                    {!editingMatchHistoryId && <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setNewUserMode((current) => !current)}>
+                      {newUserMode ? "기존 이용자 선택" : "+ 신규 이용자 등록"}
+                    </Button>}
+                    {newUserMode && (
+                      <div className="mt-3 space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+                        <p className="text-sm font-semibold">새 이용자 등록 후 매칭 계속하기</p>
+                        <p className="text-xs text-muted-foreground">이름과 연락처를 등록하면 현재 매칭이력 입력창에서 바로 선택됩니다.</p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <div><Label>이용자명 *</Label><Input value={newUserDraft.name} onChange={(e) => setNewUserDraft((current) => ({ ...current, name: e.target.value }))} placeholder="이용자 이름" /></div>
+                          <div><Label>연락처</Label><Input value={newUserDraft.phone} onChange={(e) => setNewUserDraft((current) => ({ ...current, phone: e.target.value }))} placeholder="010-0000-0000" /></div>
+                          <div><Label>서비스 시작일</Label><Input type="date" value={newUserDraft.serviceStartDate} onChange={(e) => setNewUserDraft((current) => ({ ...current, serviceStartDate: e.target.value }))} /></div>
+                        </div>
+                        <Button type="button" size="sm" disabled={!newUserDraft.name.trim()} onClick={async () => {
+                          const name = newUserDraft.name.trim();
+                          const phone = newUserDraft.phone.trim();
+                          const duplicate = users.find((user) => user.name.trim() === name && phone && user.phone.trim() === phone);
+                          if (duplicate?.id) {
+                            setMatchHistoryForm((current) => current ? { ...current, userId: duplicate.id, userName: duplicate.name, userPhone: duplicate.phone } : current);
+                            setNewlyCreatedUser(null);
+                            setNewUserMode(false);
+                            toast({ title: "기존 이용자를 선택했습니다", description: "매칭 정보를 이어서 저장해주세요." });
+                            return;
+                          }
+                          if (!matchHistoryForm || !detailTarget?.id) return;
+                          try {
+                            const payload = {
+                              name,
+                              age: 0,
+                              gender: "",
+                              txtUSex: "",
+                              phone,
+                              isOwnPhone: true,
+                              disabilityType: "",
+                              voucherTier: 0,
+                              voucherHours: 0,
+                              additionalHours: 0,
+                              provinceAdditionalHours: 0,
+                              cityAdditionalHours: 0,
+                              requiredDays: "",
+                              requiredHours: "",
+                              weeklySchedule: [],
+                              assignmentSchedules: {},
+                              supportTypes: [],
+                              environmentTags: [],
+                              familyMembers: "",
+                              address: "",
+                              hasPet: false,
+                              livingWith: "",
+                              movementNote: "",
+                              houseworkNote: "",
+                              needsVehicle: false,
+                              usesDiaper: false,
+                              preferredWorkerTraits: "",
+                              notes: "",
+                              contractStatus: "대기" as const,
+                              serviceStartDate: newUserDraft.serviceStartDate,
+                              resignationDate: "",
+                              guardianName: "",
+                              guardianRelation: "",
+                              guardianPhone: "",
+                              terminationReason: "",
+                              txtUMemostop: "",
+                              assignedHelperIds: [],
+                              assigned_workers: [],
+                              assignedHelperNames: [],
+                              assignedHelperPhones: [],
+                              receiptDate: newUserDraft.serviceStartDate,
+                              matchingHistory: [],
+                            } satisfies Omit<ServiceUser, "id" | "createdAt" | "updatedAt">;
+                            const created = await addUser(payload);
+                            setNewlyCreatedUser({ ...payload, id: created.id });
+                            setMatchHistoryForm((current) => current ? { ...current, userId: created.id, userName: name, userPhone: phone } : current);
+                            setNewUserMode(false);
+                            setNewUserDraft({ name: "", phone: "", serviceStartDate: new Date().toISOString().slice(0, 10) });
+                            toast({ title: "이용자 신규등록 완료", description: "매칭 시작일과 비고를 확인한 뒤 저장해주세요." });
+                          } catch (error) {
+                            toast({ title: "이용자 신규등록 실패", description: error instanceof Error ? error.message : "다시 시도해주세요.", variant: "destructive" });
+                          }
+                        }}>등록 후 매칭 계속하기</Button>
+                      </div>
+                    )}
                   </div>
                   {matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패" ? (
                     <div className="space-y-3 rounded-md border p-3">
@@ -2006,7 +2094,7 @@ const WorkerManagement = () => {
                   <Button variant="outline" onClick={() => setMatchHistoryDialogOpen(false)}>취소</Button>
                   <Button disabled={!matchHistoryForm?.userId || ((matchHistoryForm?.type === "시도" || matchHistoryForm?.type === "실패") ? !matchHistoryForm?.attemptDate || !matchHistoryForm?.attemptResult.trim() : !matchHistoryForm?.date)} onClick={async () => {
                     if (!matchHistoryForm || !detailTarget) return;
-                    const selectedUser = users.find((user) => user.id === matchHistoryForm.userId);
+                    const selectedUser = users.find((user) => user.id === matchHistoryForm.userId) || newlyCreatedUser;
                     if (!selectedUser?.id) return;
                     const isAttempt = matchHistoryForm.type === "시도" || matchHistoryForm.type === "실패";
                     const previousLog = editingMatchHistoryId ? matchingLogs.find((record) => record.id === editingMatchHistoryId) : undefined;
@@ -2118,6 +2206,8 @@ const WorkerManagement = () => {
                     }
                     setMatchHistoryDialogOpen(false);
                     setMatchHistoryForm(null);
+                    setNewlyCreatedUser(null);
+                    setNewUserMode(false);
                   }}>저장</Button>
                 </div>
               </DialogContent>
