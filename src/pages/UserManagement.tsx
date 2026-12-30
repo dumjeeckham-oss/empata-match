@@ -31,7 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   MobileDetailDialogBody,
   MobileDetailDialogContent,
@@ -378,6 +378,7 @@ const UserManagement = () => {
     workerId: string;
     endDate: string;
     nextWorkerId?: string;
+    remainingActiveCount: number;
   } | null>(null);
   const [summaryModal, setSummaryModal] = useState<{
     title: string;
@@ -1432,7 +1433,6 @@ const UserManagement = () => {
     const nextActiveIds = nextHistory
       .filter((item) => item.workerId !== entry.workerId && (item.serviceEndDate === null || item.serviceEndDate === ""))
       .sort((a, b) => getComparableDateValue(b.serviceStartDate).localeCompare(getComparableDateValue(a.serviceStartDate)))
-      .slice(0, 1)
       .map((item) => item.workerId);
     const arrays = buildHelperArraysFromIds(nextActiveIds, workers);
     const payload: Partial<ServiceUser> = {
@@ -1480,6 +1480,7 @@ const UserManagement = () => {
       userId: user.id,
       workerId: entry.workerId,
       endDate: serviceCloseForm.endDate,
+      remainingActiveCount: nextActiveIds.length,
     });
     toast({ title: "서비스 종료/교체 처리 완료", description: `${worker.name} 지원사를 현재 담당에서 제외했습니다.` });
   };
@@ -2414,16 +2415,66 @@ const UserManagement = () => {
           </Card>
         </aside>
       </div>
+      <Dialog open={!!serviceCloseTarget} onOpenChange={(open) => !open && setServiceCloseTarget(null)}>
+        <DialogContent className="w-[95vw] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>활동지원사 서비스 종료/교체</DialogTitle>
+          </DialogHeader>
+          {serviceCloseTarget && (
+            <div className="space-y-4">
+              <div className="rounded-md bg-muted/50 p-3 text-sm">
+                <p className="font-semibold">{serviceCloseTarget.entry.workerName || serviceCloseTarget.entry.workerId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{serviceCloseTarget.entry.workerPhone || "연락처 없음"}</p>
+                <p className="mt-2 text-xs text-muted-foreground">{serviceCloseTarget.user.name} 이용자의 담당 서비스 기간을 종료합니다.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="service-close-date">서비스 종료일 *</Label>
+                  <Input id="service-close-date" type="date" value={serviceCloseForm.endDate} onChange={(event) => setServiceCloseForm((current) => ({ ...current, endDate: event.target.value }))} />
+                </div>
+                <div className="space-y-2">
+                  <Label>종료 후 활동지원사 상태 *</Label>
+                  <Select value={serviceCloseForm.workerStatus} onValueChange={(value) => setServiceCloseForm((current) => ({ ...current, workerStatus: value as "대기" | "퇴사" }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="대기">대기</SelectItem>
+                      <SelectItem value="퇴사">퇴사</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>종료 사유</Label>
+                <Select value={serviceCloseForm.reason} onValueChange={(value) => setServiceCloseForm((current) => ({ ...current, reason: value as MatchingHistoryReason }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{MATCH_REASON_OPTIONS.filter((reason) => reason !== "추가").map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="service-close-note">상세 사유</Label>
+                <Textarea id="service-close-note" value={serviceCloseForm.reasonDetail} onChange={(event) => setServiceCloseForm((current) => ({ ...current, reasonDetail: event.target.value }))} placeholder="서비스 종료 또는 교체 사유를 입력하세요." />
+              </div>
+              <p className="text-xs text-muted-foreground">서비스 종료 처리 후 후임 활동지원사를 지정해 인계인수서를 작성하거나, 후임이 없으면 이용자를 매칭 대기 상태로 전환할 수 있습니다.</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setServiceCloseTarget(null)}>취소</Button>
+            <Button type="button" onClick={() => void finalizeServiceClose()}>서비스 종료 처리</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog open={!!postServiceEndTarget} onOpenChange={(open) => !open && setPostServiceEndTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>서비스 종료 후 다음 작업을 선택해 주세요</AlertDialogTitle>
             <AlertDialogDescription>
               담당 활동지원사의 서비스 종료일이 입력되었습니다. 진행할 후속 절차를 선택하세요.
+              {postServiceEndTarget && postServiceEndTarget.remainingActiveCount > 0 && ` 현재 ${postServiceEndTarget.remainingActiveCount}명의 활동지원사가 계속 서비스 중이므로 이용자는 매칭 대기로 전환하지 않습니다.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="grid gap-3 py-2">
-            <Button variant="outline" className="h-auto justify-start py-3 text-left" onClick={async () => {
+            {postServiceEndTarget?.remainingActiveCount === 0 && <Button variant="outline" className="h-auto justify-start py-3 text-left" onClick={async () => {
               if (!postServiceEndTarget) return;
               await update(postServiceEndTarget.userId, { contractStatus: "대기" });
               if (detailTarget?.id === postServiceEndTarget.userId) {
@@ -2433,7 +2484,7 @@ const UserManagement = () => {
               toast({ title: "대기 상태 전환 완료", description: "이용자를 매칭 대기 상태로 변경했습니다." });
             }}>
               ⏳ 대기 상태 전환
-            </Button>
+            </Button>}
             <Button variant="outline" className="h-auto justify-start py-3 text-left" onClick={async () => {
               if (!postServiceEndTarget) return;
               const target = postServiceEndTarget;
@@ -3209,11 +3260,13 @@ const UserManagement = () => {
                     setMatchHistoryDialogOpen(false);
                     setMatchHistoryForm(null);
                     if (isEnded || (existingCurrent?.workerId && existingCurrent.workerId !== matchHistoryForm.workerId)) {
+                      const remainingActiveCount = getDocumentMatchingEntries(updatedUser).filter((entry) => entry.serviceEndDate === null || entry.serviceEndDate === "").length;
                       setPostServiceEndTarget({
                         userId: detailTarget.id,
                         workerId: isEnded ? matchHistoryForm.workerId : existingCurrent?.workerId || matchHistoryForm.workerId,
                         nextWorkerId: isEnded ? undefined : matchHistoryForm.workerId,
                         endDate: matchHistoryForm.endDate || matchHistoryForm.date,
+                        remainingActiveCount,
                       });
                     }
                   }}>저장</Button>
