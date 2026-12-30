@@ -60,6 +60,7 @@ import { isWithinRecentMonths } from "@/lib/dashboardStats";
 import { formatVoucherTier } from "@/lib/userVoucher";
 import { buildServiceProviderHistorySegments, getFirstServiceStartDate, isRecontractedUser } from "@/lib/serviceHistory";
 import { calculateWeeklyScheduleHours, formatRequiredVoucherGap } from "@/lib/serviceHours";
+import { parseResidentNumber } from "@/lib/personIdentity";
 import { findAssignmentScheduleConflict, formatUserServiceScheduleOverview, getMissingAssignmentScheduleIds, hasServiceSchedule, updateAssignmentSchedule } from "@/lib/serviceSchedule";
 import { formatScheduleSummary } from "@/lib/workBoard";
 import { collapseHandoverDuplicateMatches } from "@/lib/handoverHistory";
@@ -439,6 +440,24 @@ const UserManagement = () => {
 
   const { checking: nameChecking, duplicates: nameDuplicates } = useDuplicateNameCheck(form.name, users, editingId);
 
+
+  const handleResidentNumberChange = (residentNumber: string) => {
+    const details = parseResidentNumber(residentNumber);
+    setForm((current) => details
+      ? { ...current, residentNumber, birthDate: details.birthDate, gender: details.gender, age: details.age }
+      : { ...current, residentNumber });
+    if (details) setAgeInput(String(details.age));
+  };
+
+  useEffect(() => {
+    const details = parseResidentNumber(form.residentNumber || "");
+    if (!details) return;
+    setForm((current) => {
+      if (current.birthDate === details.birthDate && current.gender === details.gender && current.age === details.age) return current;
+      return { ...current, birthDate: details.birthDate, gender: details.gender, age: details.age };
+    });
+    setAgeInput(String(details.age));
+  }, [form.residentNumber]);
 
   const parseAgeInput = (val: string): number => {
     const clean = val.trim();
@@ -1850,6 +1869,15 @@ const UserManagement = () => {
       String(entry.notes || entry.reasonDetail || "").includes("인계") ||
       String(entry.notes || entry.reasonDetail || "").includes("교체")
     );
+    const serviceDates = selectedMatchingLogs
+      .filter((entry) => entry.workerId && entry.date)
+      .map((entry) => entry.date)
+      .sort();
+    const firstServiceDate = serviceDates[0];
+    const isInitialParallelAssignment = Boolean(firstServiceDate) && selectedMatchingLogs
+      .filter((entry) => entry.workerId)
+      .every((entry) => entry.type === "매칭" && !entry.endDate && entry.date === firstServiceDate && !entry.reasonDetail?.includes("교체") && !entry.reasonDetail?.includes("인계"));
+    if (isInitialParallelAssignment) return false;
     const hasDifferentServicePeriods = new Set(
       selectedMatchingLogs
         .filter((entry) => entry.workerId)
@@ -2009,6 +2037,7 @@ const UserManagement = () => {
                     ) : null}
                   </div>
                   <div className="space-y-2"><Label>연락처 *</Label><Input id="user-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="010-0000-0000" /><div className="flex items-center gap-2"><Checkbox id="user-phone-self" checked={form.isOwnPhone !== false} onCheckedChange={(checked) => setForm((f) => ({ ...f, isOwnPhone: !!checked, phoneOwnerRelation: checked ? "" : f.phoneOwnerRelation, phoneOwnerName: checked ? "" : f.phoneOwnerName }))} /><Label htmlFor="user-phone-self" className="text-sm font-normal">본인</Label></div></div>
+                  <div><Label>주민등록번호</Label><Input value={form.residentNumber || ""} onChange={(e) => handleResidentNumberChange(e.target.value)} placeholder="000000-0000000" autoComplete="off" /><p className="mt-1 text-xs text-muted-foreground">입력하면 성별·생년월일·나이가 자동 반영됩니다.</p></div>
                   {form.isOwnPhone === false && (<><div><Label>연락처 관계</Label><Input value={form.phoneOwnerRelation || ""} onChange={(e) => setForm((f) => ({ ...f, phoneOwnerRelation: e.target.value }))} placeholder="보호자, 자녀, 배우자 등" /></div><div><Label>연락처 소유자</Label><Input value={form.phoneOwnerName || ""} onChange={(e) => setForm((f) => ({ ...f, phoneOwnerName: e.target.value }))} placeholder="예: 홍길동" /></div></>)}
                   <div>
                     <Label>나이 (생년 또는 생년월일 입력 시 자동변환)</Label>
@@ -3203,7 +3232,7 @@ const UserManagement = () => {
                                     <Badge variant="secondary" className="cursor-pointer hover:bg-primary hover:text-primary-foreground">인계인수서 미작성 · 클릭하여 작성</Badge>
                                   </button>
                                 ) : (
-                                  <Badge variant="secondary">인계인수서 미작성</Badge>
+                                  <Badge variant="secondary">최초 매칭 · 인계인수서 대상 아님</Badge>
                                 )}
                               </div>
                             </div>
