@@ -74,7 +74,7 @@ const preloadPath = (path: string) => {
   if (loader) void loader();
 };
 
-type WorkspaceTab = { id: number; location: Location };
+type WorkspaceTab = { id: number; location: Location; history: Location[]; historyIndex: number };
 type LayoutProps = { renderWorkspace: (location: Location) => React.ReactNode };
 type IncompleteDocument = { id: string; type: string; detail: string; to: string };
 type WorkspaceOpenRequest = { pathname: string; search?: string; returnToCurrent?: boolean };
@@ -92,6 +92,10 @@ const routeLabel = (pathname: string) => {
   if (pathname === "/kpi") return "성과관리";
   return "작업공간";
 };
+
+const sameWorkspaceLocation = (first: Location | undefined, second: Location | undefined) => (
+  !!first && !!second && first.pathname === second.pathname && first.search === second.search && first.hash === second.hash
+);
 
 const Layout = ({ renderWorkspace }: LayoutProps) => {
   const { logout, role, user } = useAuth();
@@ -174,18 +178,29 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   const visibleNavItems = flattenNavGroups(visibleNavGroups);
   const location = useLocation();
   const navigate = useNavigate();
-  const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, location }]);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, location, history: [location], historyIndex: 0 }]);
   const [activeTabId, setActiveTabId] = useState(1);
   const [nextTabId, setNextTabId] = useState(2);
   const [draggedTabId, setDraggedTabId] = useState<number | null>(null);
   const [tabLimitMessage, setTabLimitMessage] = useState("");
+  const pendingWorkspaceLocation = useRef<Location | null>(null);
   const mobileNav = useRef<HTMLElement | null>(null);
   const touchStart = useRef<SwipePoint | null>(null);
   const [swipeDirection, setSwipeDirection] = useState<"left" | "right" | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => {
-    setTabs((current) => current.map((tab) => tab.id === activeTabId ? { ...tab, location } : tab));
+    if (pendingWorkspaceLocation.current && !sameWorkspaceLocation(pendingWorkspaceLocation.current, location)) return;
+    pendingWorkspaceLocation.current = null;
+    setTabs((current) => current.map((tab) => {
+      if (tab.id !== activeTabId) return tab;
+      const currentEntry = tab.history[tab.historyIndex];
+      if (sameWorkspaceLocation(currentEntry, location)) return { ...tab, location };
+      const existingIndex = tab.history.findIndex((entry) => sameWorkspaceLocation(entry, location));
+      if (existingIndex >= 0) return { ...tab, location, historyIndex: existingIndex };
+      const nextHistory = [...tab.history.slice(0, tab.historyIndex + 1), location];
+      return { ...tab, location, history: nextHistory, historyIndex: nextHistory.length - 1 };
+    }));
   }, [activeTabId, location]);
 
   const openWorkspace = () => {
@@ -195,10 +210,12 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       return;
     }
     const id = nextTabId;
+    const newLocation = { ...location, pathname: "/", search: "", hash: "", state: null, key: `workspace-${id}` };
     setNextTabId((current) => current + 1);
-    setTabs((current) => [...current, { id, location: { ...location, pathname: "/", search: "", hash: "", state: null, key: `workspace-${id}` } }]);
+    setTabs((current) => [...current, { id, location: newLocation, history: [newLocation], historyIndex: 0 }]);
     setActiveTabId(id);
-    navigate("/");
+    pendingWorkspaceLocation.current = newLocation;
+    navigate(`${newLocation.pathname}${newLocation.search}`);
   };
 
   useEffect(() => {
@@ -214,9 +231,11 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       const params = new URLSearchParams(request.search || "");
       if (request.returnToCurrent) params.set("handoverReturnTab", String(activeTabId));
       const search = params.toString() ? `?${params.toString()}` : "";
+      const newLocation = { ...location, pathname: request.pathname, search, hash: "", state: null, key: `workspace-${id}` };
       setNextTabId((current) => current + 1);
-      setTabs((current) => [...current, { id, location: { ...location, pathname: request.pathname, search, hash: "", state: null, key: `workspace-${id}` } }]);
+      setTabs((current) => [...current, { id, location: newLocation, history: [newLocation], historyIndex: 0 }]);
       setActiveTabId(id);
+      pendingWorkspaceLocation.current = newLocation;
       navigate(`${request.pathname}${search}`);
     };
     window.addEventListener("dong100:open-workspace", openRequestedWorkspace);
@@ -230,6 +249,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       const target = tabs.find((tab) => tab.id === tabId);
       if (!target) return;
       setActiveTabId(target.id);
+      pendingWorkspaceLocation.current = target.location;
       navigate(`${target.location.pathname}${target.location.search}${target.location.hash}`, { state: target.location.state });
     };
     window.addEventListener("dong100:select-workspace", selectRequestedWorkspace);
@@ -239,9 +259,30 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   const selectWorkspace = (tab: WorkspaceTab) => {
     setTabLimitMessage("");
     setActiveTabId(tab.id);
+    pendingWorkspaceLocation.current = tab.location;
     if (tab.location.pathname !== location.pathname || tab.location.search !== location.search || tab.location.hash !== location.hash) {
       navigate(`${tab.location.pathname}${tab.location.search}${tab.location.hash}`, { state: tab.location.state });
     }
+  };
+
+  const moveWorkspaceHistory = (offset: -1 | 1) => {
+    const activeTab = tabs.find((tab) => tab.id === activeTabId);
+    if (!activeTab) return;
+    const nextIndex = activeTab.historyIndex + offset;
+    const target = activeTab.history[nextIndex];
+    if (!target) return;
+    pendingWorkspaceLocation.current = target;
+    setTabs((current) => current.map((tab) => tab.id === activeTabId
+      ? { ...tab, location: target, historyIndex: nextIndex }
+      : tab));
+    navigate(`${target.pathname}${target.search}${target.hash}`, { state: target.state });
+  };
+
+  const openWorkspaceInNewWindow = (event: React.MouseEvent, tab: WorkspaceTab) => {
+    event.stopPropagation();
+    const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+    const targetPath = `${basePath}${tab.location.pathname}` || "/";
+    window.open(`${window.location.origin}${targetPath}${tab.location.search}${tab.location.hash}`, "_blank", "noopener,noreferrer");
   };
 
   const handleTabDragStart = (event: React.DragEvent<HTMLButtonElement>, tabId: number) => {
@@ -273,7 +314,9 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     event.stopPropagation();
     if (tabs.length === 1) {
       navigate("/");
-      setTabs([{ id: tabId, location: { ...location, pathname: "/", search: "", hash: "", state: null } }]);
+      const homeLocation = { ...location, pathname: "/", search: "", hash: "", state: null };
+      pendingWorkspaceLocation.current = homeLocation;
+      setTabs([{ id: tabId, location: homeLocation, history: [homeLocation], historyIndex: 0 }]);
       return;
     }
     const closingIndex = tabs.findIndex((tab) => tab.id === tabId);
@@ -282,6 +325,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     if (tabId === activeTabId) {
       const next = remaining[Math.min(closingIndex, remaining.length - 1)];
       setActiveTabId(next.id);
+      pendingWorkspaceLocation.current = next.location;
       navigate(`${next.location.pathname}${next.location.search}${next.location.hash}`, { state: next.location.state });
     }
   };
@@ -443,10 +487,18 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
 
       <div className="border-b bg-muted/40 px-3 sm:px-6" role="tablist" aria-label="작업공간">
         <div className="mx-auto flex max-w-7xl items-end gap-1 overflow-x-auto pt-2">
+          {(() => {
+            const activeTab = tabs.find((tab) => tab.id === activeTabId);
+            return <div className="mb-1 flex shrink-0 items-center gap-1 border-r pr-2">
+              <button type="button" onClick={() => moveWorkspaceHistory(-1)} disabled={!activeTab || activeTab.historyIndex <= 0} aria-label="직전 화면으로 이동" title="직전 화면" className="inline-flex h-8 w-8 items-center justify-center rounded-md border bg-background text-sm text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">←</button>
+              <button type="button" onClick={() => moveWorkspaceHistory(1)} disabled={!activeTab || activeTab.historyIndex >= activeTab.history.length - 1} aria-label="다음 화면으로 이동" title="다음 화면" className="inline-flex h-8 w-8 items-center justify-center rounded-md border bg-background text-sm text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">→</button>
+            </div>;
+          })()}
           {tabs.map((tab, index) => {
             const active = tab.id === activeTabId;
             return <button key={tab.id} type="button" role="tab" aria-selected={active} draggable onDragStart={(event) => handleTabDragStart(event, tab.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleTabDrop(event, tab.id)} onDragEnd={() => setDraggedTabId(null)} onClick={() => selectWorkspace(tab)} title="드래그하여 작업 탭 순서 변경" className={cn("group inline-flex max-w-[220px] min-w-[132px] items-center gap-2 rounded-t-lg border border-b-0 px-3 py-2 text-sm", active ? "bg-background font-semibold text-foreground" : "bg-muted/60 text-muted-foreground hover:bg-background/70", draggedTabId === tab.id && "opacity-50")}>
               <span className="truncate">{routeLabel(tab.location.pathname) || `작업공간 ${index + 1}`}</span>
+              <span role="button" aria-label={`${routeLabel(tab.location.pathname)} 새 창으로 열기`} onClick={(event) => openWorkspaceInNewWindow(event, tab)} className="rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground" title="새 창으로 열기">↗</span>
               <span role="button" aria-label={`${routeLabel(tab.location.pathname)} 탭 닫기`} onClick={(event) => closeWorkspace(event, tab.id)} className="ml-auto rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground">×</span>
             </button>;
           })}
