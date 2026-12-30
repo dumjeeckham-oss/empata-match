@@ -277,7 +277,7 @@ const formatExamStatus = (date?: string, unchecked?: boolean) => {
   return isCurrentYearHealthDate(value, currentYear) ? value : `${value} (금년도 미검진)`;
 };
 const WorkerManagement = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: workersRaw, add, update, remove, loading, error: workersError } = useCollection<Worker>(WORKERS_COLLECTION);
   const { data: usersRaw, update: updateUser, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
   const { data: counselingRecords } = useCollection<CounselingRecord>("counseling");
@@ -407,8 +407,14 @@ const WorkerManagement = () => {
     const draftId = searchParams.get("draftId");
     if (!draftId) return;
     const draft = workers.find((worker) => worker.id === draftId && worker.contractStatus === "작성중");
-    if (draft) startEdit(draft);
-  }, [dialogOpen, loading, searchParams, workers]);
+    if (!draft) return;
+    startEdit(draft);
+    // draftId는 문서를 여는 일회성 진입점이다. 주소에 남겨두면 닫은 직후
+    // 이 effect가 다시 실행되어 같은 편집창이 재오픈되는 문제가 생긴다.
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("draftId");
+    setSearchParams(nextParams, { replace: true });
+  }, [dialogOpen, loading, searchParams, setSearchParams, workers]);
 
   const handleAutoGeocode = async (address: string) => {
     if (!address || (form.lat && form.lng)) return;
