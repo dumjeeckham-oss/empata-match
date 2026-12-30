@@ -298,6 +298,8 @@ const UserManagement = () => {
   const [ageInput, setAgeInput] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [workerMatchReturnTabId, setWorkerMatchReturnTabId] = useState<number | null>(null);
+  const [workerMatchReturnWorkerId, setWorkerMatchReturnWorkerId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<(ServiceUser & { id: string }) | null>(null);
   const [terminationFlowTarget, setTerminationFlowTarget] = useState<(ServiceUser & { id: string }) | null>(null);
   const [expandedCounselId, setExpandedCounselId] = useState<string | null>(null);
@@ -518,6 +520,23 @@ const UserManagement = () => {
     nextParams.delete("draftId");
     setSearchParams(nextParams, { replace: true });
   }, [dialogOpen, loading, searchParams, setSearchParams, users]);
+
+  useEffect(() => {
+    if (loading || dialogOpen) return;
+    const workerId = searchParams.get("newForWorkerId");
+    if (!workerId) return;
+    const returnTabId = Number(searchParams.get("handoverReturnTab"));
+    setForm({ ...emptyUser });
+    setAgeInput("");
+    setEditingId(null);
+    setWorkerMatchReturnWorkerId(workerId);
+    setWorkerMatchReturnTabId(Number.isFinite(returnTabId) ? returnTabId : null);
+    setDialogOpen(true);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("newForWorkerId");
+    nextParams.delete("handoverReturnTab");
+    setSearchParams(nextParams, { replace: true });
+  }, [dialogOpen, loading, searchParams, setSearchParams]);
 
   const handleAutoGeocode = async (address: string) => {
     const normalizedAddress = withBucheonAddressPrefix(address);
@@ -821,6 +840,21 @@ const UserManagement = () => {
     setAgeInput("");
     setEditingId(null);
     setDialogOpen(false);
+    if (savedId && workerMatchReturnWorkerId) {
+      window.dispatchEvent(new CustomEvent("dong100:user-created-for-worker-match", {
+        detail: {
+          workerId: workerMatchReturnWorkerId,
+          userId: savedId,
+          userName: payload.name,
+          userPhone: payload.phone,
+        },
+      }));
+      if (workerMatchReturnTabId !== null) {
+        window.dispatchEvent(new CustomEvent("dong100:select-workspace", { detail: { tabId: workerMatchReturnTabId } }));
+      }
+      setWorkerMatchReturnTabId(null);
+      setWorkerMatchReturnWorkerId(null);
+    }
   };
 
   const handleTemporarySave = async () => {
