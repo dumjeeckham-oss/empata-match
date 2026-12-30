@@ -147,15 +147,17 @@ const joinNonEmpty = (items: unknown[], fallback = "미등록") => {
 
 const yesNo = (value: unknown) => (value ? "예" : "아니오");
 const WORKER_SCHEDULE_COLORS = [
-  { card: "border-sky-300 bg-sky-50/70", marker: "bg-sky-500", text: "text-sky-900" },
-  { card: "border-violet-300 bg-violet-50/70", marker: "bg-violet-500", text: "text-violet-900" },
+  { card: "border-red-300 bg-red-50/70", marker: "bg-red-500", text: "text-red-900" },
+  { card: "border-blue-300 bg-blue-50/70", marker: "bg-blue-500", text: "text-blue-900" },
   { card: "border-emerald-300 bg-emerald-50/70", marker: "bg-emerald-500", text: "text-emerald-900" },
+  { card: "border-violet-300 bg-violet-50/70", marker: "bg-violet-500", text: "text-violet-900" },
   { card: "border-amber-300 bg-amber-50/70", marker: "bg-amber-500", text: "text-amber-900" },
   { card: "border-rose-300 bg-rose-50/70", marker: "bg-rose-500", text: "text-rose-900" },
   { card: "border-cyan-300 bg-cyan-50/70", marker: "bg-cyan-500", text: "text-cyan-900" },
 ] as const;
 
-const getWorkerScheduleColor = (workerId: string) => {
+const getWorkerScheduleColor = (workerId: string, index?: number) => {
+  if (index !== undefined) return WORKER_SCHEDULE_COLORS[index % WORKER_SCHEDULE_COLORS.length];
   let hash = 0;
   for (const character of workerId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
   return WORKER_SCHEDULE_COLORS[hash % WORKER_SCHEDULE_COLORS.length];
@@ -2905,10 +2907,10 @@ const UserManagement = () => {
                     <div className="space-y-2">
                       <p className="text-sm font-semibold">지원사별 실제 서비스 제공시간</p>
                       <div className="grid gap-2 md:grid-cols-2">
-                        {(detailTarget.assignedHelperIds || []).map((workerId) => {
+                        {(detailTarget.assignedHelperIds || []).map((workerId, index) => {
                           const worker = workers.find((item) => item.id === workerId);
                           const schedule = getUserWorkerSchedule(detailTarget, workerId);
-                          const color = getWorkerScheduleColor(workerId);
+                          const color = getWorkerScheduleColor(workerId, index);
                           return (
                             <div key={workerId} className={`rounded-md border p-3 ${color.card}`}>
                               <div className="flex items-center gap-2">
@@ -2924,7 +2926,16 @@ const UserManagement = () => {
                   )}
                   <div>
                     <p className="mb-2 text-sm text-muted-foreground">필요 요일 및 시간</p>
-                    <WeeklySchedulePicker value={detailTarget.weeklySchedule} onChange={() => undefined} readOnly />
+                    <WeeklySchedulePicker
+                      value={detailTarget.weeklySchedule}
+                      onChange={() => undefined}
+                      readOnly
+                      comparisonSchedules={(detailTarget.assignedHelperIds || []).map((workerId) => ({
+                        id: workerId,
+                        name: workers.find((worker) => worker.id === workerId)?.name || workerId,
+                        schedule: getUserWorkerSchedule(detailTarget, workerId),
+                      }))}
+                    />
                     <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-foreground">
                       {formatRequiredVoucherGap(detailTarget)}
                     </div>

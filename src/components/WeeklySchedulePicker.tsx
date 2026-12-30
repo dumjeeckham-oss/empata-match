@@ -219,7 +219,10 @@ export const WeeklySchedulePicker: React.FC<Props> = ({ value = EMPTY_SCHEDULE, 
                 const isPrimary = schedule[day].primary.has(i);
                 const isSecondary = schedule[day].secondary.has(i);
                 const assignedWorkers = compareByWorker
-                  ? (comparisonSchedules || []).filter((item) => item.schedule?.find((entry) => entry.day === day)?.slots?.includes(i))
+                  ? (comparisonSchedules || []).filter((item) => {
+                    const entry = item.schedule?.find((scheduleEntry) => scheduleEntry.day === day);
+                    return entry?.slots?.includes(i) || entry?.alternativeSlots?.includes(i);
+                  })
                   : [];
                 const workerColors = assignedWorkers.map((item) => WEEKLY_SCHEDULE_COLORS[(comparisonSchedules || []).indexOf(item) % WEEKLY_SCHEDULE_COLORS.length].cell);
                 const background = workerColors.length > 1
