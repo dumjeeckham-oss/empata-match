@@ -97,6 +97,18 @@ const sameWorkspaceLocation = (first: Location | undefined, second: Location | u
   !!first && !!second && first.pathname === second.pathname && first.search === second.search && first.hash === second.hash
 );
 
+const getWorkspaceWindowUrl = (target: Pick<Location, "pathname" | "search" | "hash">) => {
+  const route = `${target.pathname}${target.search}${target.hash}`;
+  // GitHub Pages는 HashRouter로 제공되므로 라우트를 실제 파일 경로가 아닌
+  // 현재 앱의 해시 뒤에 붙여야 새창에서도 매칭 프로그램이 로드된다.
+  if (import.meta.env.VITE_ROUTER_MODE !== "browser") {
+    const appPath = window.location.pathname.endsWith("/") ? window.location.pathname : `${window.location.pathname}/`;
+    return `${window.location.origin}${appPath}#${route}`;
+  }
+  const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+  return `${window.location.origin}${basePath}${route}` || "/";
+};
+
 const Layout = ({ renderWorkspace }: LayoutProps) => {
   const { logout, role, user } = useAuth();
   const { data: usersRaw, loading: usersLoading, error: usersError } = useCollection<ServiceUser>(USERS_COLLECTION);
@@ -280,9 +292,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
 
   const openWorkspaceInNewWindow = (event: React.MouseEvent, tab: WorkspaceTab) => {
     event.stopPropagation();
-    const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
-    const targetPath = `${basePath}${tab.location.pathname}` || "/";
-    window.open(`${window.location.origin}${targetPath}${tab.location.search}${tab.location.hash}`, "_blank", "noopener,noreferrer");
+    window.open(getWorkspaceWindowUrl(tab.location), "_blank", "noopener,noreferrer");
   };
 
   const openNavItemInNewWindow = (event: React.MouseEvent, item: NavItem) => {
@@ -291,8 +301,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
       window.open(item.href, "_blank", "noopener,noreferrer");
       return;
     }
-    const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
-    window.open(`${window.location.origin}${basePath}${item.path}`, "_blank", "noopener,noreferrer");
+    window.open(getWorkspaceWindowUrl({ pathname: item.path, search: "", hash: "" }), "_blank", "noopener,noreferrer");
   };
 
   const handleTabDragStart = (event: React.DragEvent<HTMLButtonElement>, tabId: number) => {
