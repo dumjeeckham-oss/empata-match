@@ -1054,6 +1054,14 @@ const WorkerManagement = () => {
   const resignedCount = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "퇴사").length;
   const workingCount = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "근무중").length;
   const waitingCount = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "대기").length;
+  const healthSummary = useMemo(() => {
+    const workingWorkers = displayWorkers.filter((worker) => effectiveWorkerStatus(worker) === "근무중");
+    return {
+      working: workingWorkers.length,
+      workplace: workingWorkers.filter((worker) => getMissingHealthChecks(worker, currentYear).includes("workplace")).length,
+      psychiatric: workingWorkers.filter((worker) => getMissingHealthChecks(worker, currentYear).includes("psychiatric")).length,
+    };
+  }, [displayWorkers]);
 
   const workerSummary = useMemo(() => {
     const recentJoined = displayWorkers.filter((w) => effectiveWorkerStatus(w) === "근무중" && isWithinRecentMonths(w.serviceStartDate)).length;
@@ -1357,6 +1365,23 @@ const WorkerManagement = () => {
           </Dialog>
         </div>
       </div>
+
+      <Card className="border-amber-200 bg-amber-50/40">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><CardTitle className="text-base">건강검진 현황</CardTitle><p className="mt-1 text-xs text-muted-foreground">현재 근무중 활동지원사 {healthSummary.working}명 기준 · {currentYear}년</p></div>
+            <Button variant="outline" size="sm" onClick={() => openWorkerSummaryModal("health")}>미검진자 상세보기</Button>
+          </div>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => openWorkerSummaryModal("health")} className="rounded-lg border bg-background p-3 text-left transition hover:shadow-md">
+            <p className="text-xs text-muted-foreground">직장검진 미검진</p><p className="text-2xl font-bold text-amber-700">{healthSummary.workplace}명</p><p className="text-xs text-muted-foreground">명단을 열어 연락처 확인·복사</p>
+          </button>
+          <button type="button" onClick={() => openWorkerSummaryModal("health")} className="rounded-lg border bg-background p-3 text-left transition hover:shadow-md">
+            <p className="text-xs text-muted-foreground">향정신성/마약검사 미검진</p><p className="text-2xl font-bold text-amber-700">{healthSummary.psychiatric}명</p><p className="text-xs text-muted-foreground">명단을 열어 연락처 확인·복사</p>
+          </button>
+        </CardContent>
+      </Card>
 
 
       <div className="space-y-6">
