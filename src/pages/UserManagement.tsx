@@ -146,6 +146,21 @@ const joinNonEmpty = (items: unknown[], fallback = "미등록") => {
 };
 
 const yesNo = (value: unknown) => (value ? "예" : "아니오");
+const WORKER_SCHEDULE_COLORS = [
+  { card: "border-sky-300 bg-sky-50/70", marker: "bg-sky-500", text: "text-sky-900" },
+  { card: "border-violet-300 bg-violet-50/70", marker: "bg-violet-500", text: "text-violet-900" },
+  { card: "border-emerald-300 bg-emerald-50/70", marker: "bg-emerald-500", text: "text-emerald-900" },
+  { card: "border-amber-300 bg-amber-50/70", marker: "bg-amber-500", text: "text-amber-900" },
+  { card: "border-rose-300 bg-rose-50/70", marker: "bg-rose-500", text: "text-rose-900" },
+  { card: "border-cyan-300 bg-cyan-50/70", marker: "bg-cyan-500", text: "text-cyan-900" },
+] as const;
+
+const getWorkerScheduleColor = (workerId: string) => {
+  let hash = 0;
+  for (const character of workerId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return WORKER_SCHEDULE_COLORS[hash % WORKER_SCHEDULE_COLORS.length];
+};
+
 const BUCHEON_DONG_PATTERN = /(원미|심곡|상|중|송내|소사|역곡|괴안|범박|옥길|도당|약대|춘의|여월|작동|고강|원종|오정|삼정|내동|대장|대산|소사본|심곡본|중동|상동|원미동|심곡동|송내동|역곡동|괴안동|범박동|옥길동|도당동|약대동|춘의동|여월동|작동|고강동|원종동|오정동|삼정동|내동|대장동)$/;
 
 const toNumber = (value: unknown): number => {
@@ -1319,6 +1334,15 @@ const UserManagement = () => {
     if (!current) return "";
     const last4 = String(current.workerPhone || "").replace(/\D/g, "").slice(-4);
     return last4 ? `${current.workerName}(${last4})` : current.workerName;
+  };
+
+  const getUserWorkerSchedule = (user: ServiceUser & { id: string }, workerId: string) => {
+    const savedSchedule = user.assignmentSchedules?.[workerId];
+    if (savedSchedule?.length) return savedSchedule;
+    const matchingSchedule = matchingLogs
+      .filter((record) => record.userId === user.id && record.workerId === workerId && record.type === "매칭" && record.serviceSchedule?.length)
+      .sort((a, b) => getComparableDateValue(b.date).localeCompare(getComparableDateValue(a.date)))[0]?.serviceSchedule;
+    return matchingSchedule || ((user.assignedHelperIds || []).length === 1 ? user.weeklySchedule : undefined);
   };
 
   const getUniqueEntriesByWorker = (entries: DocumentMatchingHistoryEntry[]) => {
@@ -2883,11 +2907,15 @@ const UserManagement = () => {
                       <div className="grid gap-2 md:grid-cols-2">
                         {(detailTarget.assignedHelperIds || []).map((workerId) => {
                           const worker = workers.find((item) => item.id === workerId);
-                          const schedule = detailTarget.assignmentSchedules?.[workerId] || ((detailTarget.assignedHelperIds || []).length === 1 ? detailTarget.weeklySchedule : undefined);
+                          const schedule = getUserWorkerSchedule(detailTarget, workerId);
+                          const color = getWorkerScheduleColor(workerId);
                           return (
-                            <div key={workerId} className="rounded-md border bg-muted/20 p-3">
-                              <p className="font-medium">{worker?.name || workerId}</p>
-                              <p className="mt-1 text-sm text-muted-foreground">{formatScheduleSummary(schedule)}</p>
+                            <div key={workerId} className={`rounded-md border p-3 ${color.card}`}>
+                              <div className="flex items-center gap-2">
+                                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${color.marker}`} aria-hidden="true" />
+                                <p className={`font-semibold ${color.text}`}>{worker?.name || workerId}</p>
+                              </div>
+                              <p className={`mt-1 text-sm ${color.text}`}>{formatScheduleSummary(schedule)}</p>
                             </div>
                           );
                         })}
@@ -2969,14 +2997,15 @@ const UserManagement = () => {
                       selectedMatchingLogs.map((match) => {
                         const handoverDoc = getHandoverForMatch(match);
                         const needsHandover = !handoverDoc && (match.type === "해제" || match.reason === "인계" || match.reason === "교체" || !!match.endDate);
-                        const matchSchedule = match.serviceSchedule || detailTarget.assignmentSchedules?.[match.workerId];
+                        const matchSchedule = match.serviceSchedule || getUserWorkerSchedule(detailTarget, match.workerId);
+                        const scheduleColor = getWorkerScheduleColor(match.workerId);
                         return (
                         <div key={match.id || [match.date, match.workerId].join("-")} className="border rounded-lg p-3 hover:bg-muted">
                           <div className="flex justify-between items-start gap-3">
                             <div className="cursor-pointer flex-1" onClick={() => setExpandedMatchId(expandedMatchId === match.id ? null : match.id)}>
                               <p className="font-semibold">{match.date}{match.endDate ? ` ~ ${match.endDate}` : ""} · {match.type}</p>
                               <p className="text-sm text-muted-foreground">{match.workerName} · {match.workerPhone}</p>
-                              <p className="mt-1 text-xs font-medium text-primary">서비스 시간: {formatScheduleSummary(matchSchedule)}</p>
+                              <p className={`mt-1 text-xs font-medium ${scheduleColor.text}`}>서비스 시간: {formatScheduleSummary(matchSchedule)}</p>
                               <div className="mt-2 flex flex-wrap gap-2">
                                 {handoverDoc ? (
                                   <Badge>인계인수서 작성완료</Badge>
