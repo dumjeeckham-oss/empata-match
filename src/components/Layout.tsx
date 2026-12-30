@@ -204,8 +204,8 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   }, [activeTabId, location]);
 
   const openWorkspace = () => {
-    if (tabs.length >= 5) {
-      setTabLimitMessage("작업공간은 최대 5개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
+    if (tabs.length >= 20) {
+      setTabLimitMessage("작업공간은 최대 20개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
       window.setTimeout(() => setTabLimitMessage(""), 3500);
       return;
     }
@@ -222,8 +222,8 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     const openRequestedWorkspace = (event: Event) => {
       const request = (event as CustomEvent<WorkspaceOpenRequest>).detail;
       if (!request?.pathname?.startsWith("/")) return;
-      if (tabs.length >= 5) {
-        setTabLimitMessage("작업공간은 최대 5개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
+      if (tabs.length >= 20) {
+        setTabLimitMessage("작업공간은 최대 20개까지 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.");
         window.setTimeout(() => setTabLimitMessage(""), 3500);
         return;
       }
@@ -283,6 +283,16 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
     const targetPath = `${basePath}${tab.location.pathname}` || "/";
     window.open(`${window.location.origin}${targetPath}${tab.location.search}${tab.location.hash}`, "_blank", "noopener,noreferrer");
+  };
+
+  const openNavItemInNewWindow = (event: React.MouseEvent, item: NavItem) => {
+    event.stopPropagation();
+    if (item.href) {
+      window.open(item.href, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const basePath = String(import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+    window.open(`${window.location.origin}${basePath}${item.path}`, "_blank", "noopener,noreferrer");
   };
 
   const handleTabDragStart = (event: React.DragEvent<HTMLButtonElement>, tabId: number) => {
@@ -362,10 +372,11 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
 
   const renderNavLink = (item: NavItem, mobile = false) => {
     const isActive = location.pathname === item.path;
-    if (item.href) return <a key={item.path} href={item.href} onClick={() => setOpenGroup(null)} className={cn(
+    const linkClassName = cn(
+      "relative",
       mobile
-        ? "relative inline-flex shrink-0 items-center gap-1.5 px-3 py-3 text-sm font-semibold transition-colors"
-        : "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-sm font-medium transition-all",
+        ? "inline-flex shrink-0 items-center gap-1.5 px-3 py-3 pr-8 text-sm font-semibold transition-colors"
+        : "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 pr-8 text-sm font-medium transition-all",
       isActive
         ? mobile
           ? "text-primary after:absolute after:bottom-0 after:left-3 after:right-3 after:h-0.5 after:rounded-full after:bg-primary"
@@ -373,32 +384,16 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
         : mobile
           ? "text-muted-foreground hover:text-foreground"
           : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
-    )} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={`${item.label} 외부 서비스 열기`}><span>{item.icon}</span><span>{item.label}</span></a>;
-    return (
-      <Link
-        key={item.path}
-        to={item.path}
-        onClick={() => setOpenGroup(null)}
-        className={cn(
-          mobile
-            ? "relative inline-flex shrink-0 items-center gap-1.5 px-3 py-3 text-sm font-semibold transition-colors"
-            : "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-sm font-medium transition-all",
-          isActive
-            ? mobile
-              ? "text-primary after:absolute after:bottom-0 after:left-3 after:right-3 after:h-0.5 after:rounded-full after:bg-primary"
-              : "border-primary/20 bg-primary/10 text-primary shadow-sm"
-            : mobile
-              ? "text-muted-foreground hover:text-foreground"
-              : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
-        )}
-        aria-current={isActive ? "page" : undefined}
-        onPointerEnter={() => preloadPath(item.path)}
-        onFocus={() => preloadPath(item.path)}
-      >
-        <span>{item.icon}</span>
-        <span>{item.label}</span>
-      </Link>
     );
+    const content = <><span>{item.icon}</span><span>{item.label}</span></>;
+    return <div key={item.path} className="relative inline-flex shrink-0 items-center">
+      {item.href ? (
+        <a href={item.href} onClick={() => setOpenGroup(null)} className={linkClassName} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={`${item.label} 외부 서비스 열기`}>{content}</a>
+      ) : (
+        <Link to={item.path} onClick={() => setOpenGroup(null)} className={linkClassName} aria-current={isActive ? "page" : undefined} onPointerEnter={() => preloadPath(item.path)} onFocus={() => preloadPath(item.path)}>{content}</Link>
+      )}
+      <button type="button" onClick={(event) => openNavItemInNewWindow(event, item)} aria-label={`${item.label} 새 창으로 열기`} title="새 창으로 열기" className="absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted hover:text-foreground">↗</button>
+    </div>;
   };
 
   const renderNavGroup = (group: NavGroup, mobile = false) => {
@@ -502,8 +497,8 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
               <span role="button" aria-label={`${routeLabel(tab.location.pathname)} 탭 닫기`} onClick={(event) => closeWorkspace(event, tab.id)} className="ml-auto rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground">×</span>
             </button>;
           })}
-          <button type="button" onClick={openWorkspace} disabled={tabs.length >= 5} aria-label="새 작업공간 열기" title={tabs.length >= 5 ? "작업공간은 최대 5개까지 열 수 있습니다" : "새 작업공간 열기"} className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-lg text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">+</button>
-          <span className="mb-2 ml-auto shrink-0 text-xs text-muted-foreground">{tabs.length}/5</span>
+          <button type="button" onClick={openWorkspace} disabled={tabs.length >= 20} aria-label="새 작업공간 열기" title={tabs.length >= 20 ? "작업공간은 최대 20개까지 열 수 있습니다" : "새 작업공간 열기"} className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-lg text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">+</button>
+          <span className="mb-2 ml-auto shrink-0 text-xs text-muted-foreground">{tabs.length}/20</span>
         </div>
         {tabLimitMessage && <p role="status" className="mx-auto max-w-7xl pb-2 text-xs text-destructive">{tabLimitMessage}</p>}
       </div>
