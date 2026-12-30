@@ -423,11 +423,16 @@ const WorkerManagement = () => {
     setEditingId(null);
     setExplicitOks(new Set());
     setDialogOpen(true);
-  }, [dialogOpen, loading, searchParams]);
+    // 진입용 플래그는 창을 연 즉시 제거한다. 저장 후 복귀에 필요한 탭 번호만 유지해
+    // 닫기/취소와 React 상태 갱신 순서가 겹쳐도 등록창이 다시 열리지 않게 한다.
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("handoverReturn");
+    setSearchParams(nextParams, { replace: true });
+  }, [dialogOpen, loading, searchParams, setSearchParams]);
 
   const closeWorkerDialog = () => {
     setDialogOpen(false);
-    if (searchParams.get("handoverReturn") !== "1") return;
+    if (!searchParams.has("handoverReturn") && !searchParams.has("handoverReturnTab")) return;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("handoverReturn");
     nextParams.delete("handoverReturnTab");
