@@ -882,8 +882,12 @@ const UserManagement = () => {
       return;
     }
 
-    const activeAddedIds = handoverGate.addedHelperIds.slice(-1);
-    const arrays = buildHelperArraysFromIds(activeAddedIds, workers);
+    // 1:다 매칭에서는 교체 대상만 빠지고, 같은 기간 계속 서비스 중인 기존 지원사는
+    // 최종 담당자 목록과 서비스 시간에 그대로 남아 있어야 한다.
+    const finalHelperIds = Array.from(new Set(handoverGate.payload.assignedHelperIds || handoverGate.addedHelperIds));
+    const removedHelperIds = handoverGate.prevHelperIds.filter((workerId) => !finalHelperIds.includes(workerId));
+    const activeAddedIds = finalHelperIds.filter((workerId) => !handoverGate.prevHelperIds.includes(workerId));
+    const arrays = buildHelperArraysFromIds(finalHelperIds, workers);
     const handoverUser = users.find((u) => u.id === handoverGate.userId);
     const handoverBaseHistory = handoverUser ? getDocumentMatchingEntries(handoverUser) : [];
     const startDateForHandover = handoverGate.payload.serviceStartDate || new Date().toISOString().slice(0, 10);
@@ -891,9 +895,9 @@ const UserManagement = () => {
     for (const entry of handoverBaseHistory) {
       handoverHistoryByWorker.set(entry.workerId, {
         ...entry,
-        serviceEndDate: handoverGate.prevHelperIds.includes(entry.workerId) ? handoverEndDate : entry.serviceEndDate,
-        reason: handoverGate.prevHelperIds.includes(entry.workerId) ? (handoverMode === "handover" ? "인계" : "종료") : entry.reason,
-        reasonDetail: handoverGate.prevHelperIds.includes(entry.workerId) ? handoverNote : entry.reasonDetail,
+        serviceEndDate: removedHelperIds.includes(entry.workerId) ? handoverEndDate : entry.serviceEndDate,
+        reason: removedHelperIds.includes(entry.workerId) ? (handoverMode === "handover" ? "인계" : "종료") : entry.reason,
+        reasonDetail: removedHelperIds.includes(entry.workerId) ? handoverNote : entry.reasonDetail,
         updatedAt: new Date().toISOString(),
       });
     }
@@ -926,8 +930,7 @@ const UserManagement = () => {
     await syncUserToWorkers(handoverGate.userId, finalPayload, workers, handoverGate.prevHelperIds, updateWorker);
 
     if (handoverMode === "end") {
-      for (const workerId of handoverGate.prevHelperIds) {
-        if (handoverGate.addedHelperIds.includes(workerId)) continue;
+      for (const workerId of removedHelperIds) {
         await updateWorker(workerId, {
           contractStatus: handoverWorkerStatus,
           serviceEndDate: handoverEndDate,
@@ -954,8 +957,7 @@ const UserManagement = () => {
       } as any);
     }
 
-    for (const workerId of handoverGate.prevHelperIds) {
-      if (activeAddedIds.includes(workerId)) continue;
+    for (const workerId of removedHelperIds) {
       const worker = workers.find((w) => w.id === workerId);
       if (!worker) continue;
       await addMatchingHistory({

@@ -177,6 +177,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, location }]);
   const [activeTabId, setActiveTabId] = useState(1);
   const [nextTabId, setNextTabId] = useState(2);
+  const [draggedTabId, setDraggedTabId] = useState<number | null>(null);
   const [tabLimitMessage, setTabLimitMessage] = useState("");
   const mobileNav = useRef<HTMLElement | null>(null);
   const touchStart = useRef<SwipePoint | null>(null);
@@ -241,6 +242,31 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
     if (tab.location.pathname !== location.pathname || tab.location.search !== location.search || tab.location.hash !== location.hash) {
       navigate(`${tab.location.pathname}${tab.location.search}${tab.location.hash}`, { state: tab.location.state });
     }
+  };
+
+  const handleTabDragStart = (event: React.DragEvent<HTMLButtonElement>, tabId: number) => {
+    setDraggedTabId(tabId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(tabId));
+  };
+
+  const handleTabDrop = (event: React.DragEvent<HTMLButtonElement>, targetTabId: number) => {
+    event.preventDefault();
+    const sourceTabId = Number(event.dataTransfer.getData("text/plain")) || draggedTabId;
+    if (!sourceTabId || sourceTabId === targetTabId) {
+      setDraggedTabId(null);
+      return;
+    }
+    setTabs((current) => {
+      const sourceIndex = current.findIndex((tab) => tab.id === sourceTabId);
+      const targetIndex = current.findIndex((tab) => tab.id === targetTabId);
+      if (sourceIndex < 0 || targetIndex < 0) return current;
+      const reordered = [...current];
+      const [moved] = reordered.splice(sourceIndex, 1);
+      reordered.splice(targetIndex, 0, moved);
+      return reordered;
+    });
+    setDraggedTabId(null);
   };
 
   const closeWorkspace = (event: React.MouseEvent, tabId: number) => {
@@ -419,7 +445,7 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
         <div className="mx-auto flex max-w-7xl items-end gap-1 overflow-x-auto pt-2">
           {tabs.map((tab, index) => {
             const active = tab.id === activeTabId;
-            return <button key={tab.id} type="button" role="tab" aria-selected={active} onClick={() => selectWorkspace(tab)} className={cn("group inline-flex max-w-[220px] min-w-[132px] items-center gap-2 rounded-t-lg border border-b-0 px-3 py-2 text-sm", active ? "bg-background font-semibold text-foreground" : "bg-muted/60 text-muted-foreground hover:bg-background/70")}>
+            return <button key={tab.id} type="button" role="tab" aria-selected={active} draggable onDragStart={(event) => handleTabDragStart(event, tab.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleTabDrop(event, tab.id)} onDragEnd={() => setDraggedTabId(null)} onClick={() => selectWorkspace(tab)} title="드래그하여 작업 탭 순서 변경" className={cn("group inline-flex max-w-[220px] min-w-[132px] items-center gap-2 rounded-t-lg border border-b-0 px-3 py-2 text-sm", active ? "bg-background font-semibold text-foreground" : "bg-muted/60 text-muted-foreground hover:bg-background/70", draggedTabId === tab.id && "opacity-50")}>
               <span className="truncate">{routeLabel(tab.location.pathname) || `작업공간 ${index + 1}`}</span>
               <span role="button" aria-label={`${routeLabel(tab.location.pathname)} 탭 닫기`} onClick={(event) => closeWorkspace(event, tab.id)} className="ml-auto rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground">×</span>
             </button>;
