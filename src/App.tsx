@@ -44,6 +44,7 @@ const EventFormEditor = lazyWithRetry(() => import("@/pages/EventFormEditor"));
 const EventFormResults = lazyWithRetry(() => import("@/pages/EventFormResults"));
 const PublicEventForm = lazyWithRetry(() => import("@/pages/PublicEventForm"));
 const Kpi = lazyWithRetry(() => import("@/pages/Kpi"));
+const CaseManagementScale = lazyWithRetry(() => import("@/pages/CaseManagementScale"));
 const SubstituteSearch = lazyWithRetry(() => import("@/pages/SubstituteSearch"));
 const Healing = lazyWithRetry(() => import("@/pages/Healing"));
 const QuoteAdmin = lazyWithRetry(() => import("@/pages/QuoteAdmin"));
@@ -103,6 +104,7 @@ const AuthenticatedApp = () => {
             <Route path="/event-forms/:formId/edit" element={<ErrorBoundary><EventFormEditor /></ErrorBoundary>} />
             <Route path="/event-forms/:formId/results" element={<ErrorBoundary><EventFormResults /></ErrorBoundary>} />
             <Route path="/kpi" element={<ErrorBoundary><Kpi /></ErrorBoundary>} />
+            <Route path="/case-management-scale" element={<ErrorBoundary><CaseManagementScale /></ErrorBoundary>} />
             <Route path="/healing" element={<ErrorBoundary><Healing /></ErrorBoundary>} />
             <Route path="/healing/quotes" element={<ErrorBoundary><QuoteAdmin /></ErrorBoundary>} />
             <Route path="*" element={<NotFound />} />
