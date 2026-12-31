@@ -5,7 +5,7 @@ import { getWorkBoardPreferencesCollection } from "@/lib/collectionNames";
 describe("work board layout", () => {
   it("저장된 순서를 유지하면서 새 위젯과 잘못된 값을 안전하게 정규화한다", () => {
     expect(normalizeWorkBoardOrder(["calendar", "todos", "invalid", "calendar"])).toEqual([
-      "calendar", "todos", "scheduleStarts", "quickLinks", "matching", "annualSchedules",
+      "calendar", "todos", "scheduleStarts", "quickLinks", "matching", "annualSchedules", "purchases",
     ]);
   });
 
@@ -16,7 +16,7 @@ describe("work board layout", () => {
 
   it("드래그한 위젯을 대상 위치 앞으로 이동한다", () => {
     expect(moveWorkBoardWidget([...WORK_BOARD_WIDGET_IDS], "annualSchedules", "calendar")).toEqual([
-      "todos", "scheduleStarts", "annualSchedules", "calendar", "quickLinks", "matching",
+      "todos", "scheduleStarts", "annualSchedules", "calendar", "quickLinks", "matching", "purchases",
     ]);
   });
 });

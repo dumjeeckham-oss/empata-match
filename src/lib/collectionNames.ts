@@ -21,6 +21,7 @@ export const COUNSELING_COLLECTION = "counseling" as const;
 export const COUNSELING_HANDWRITING_COLLECTION = "counselingHandwritingMemos" as const;
 export const REGISTRATION_HANDWRITING_COLLECTION = "registrationHandwritingMemos" as const;
 export const WORK_TODOS_COLLECTION = "workTodos" as const;
+export const WORK_PURCHASES_COLLECTION = "workPurchases" as const;
 export const MATCHING_BOARD_COLLECTION = "matchingBoard" as const;
 export const ANNUAL_SCHEDULES_COLLECTION = "annualSchedules" as const;
 export const WORK_CALENDAR_EVENTS_COLLECTION = "workCalendarEvents" as const;

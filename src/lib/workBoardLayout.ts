@@ -1,4 +1,4 @@
-export const WORK_BOARD_WIDGET_IDS = ["todos", "scheduleStarts", "calendar", "quickLinks", "matching", "annualSchedules"] as const;
+export const WORK_BOARD_WIDGET_IDS = ["todos", "scheduleStarts", "calendar", "quickLinks", "matching", "annualSchedules", "purchases"] as const;
 export type WorkBoardWidgetId = (typeof WORK_BOARD_WIDGET_IDS)[number];
 
 export function normalizeWorkBoardOrder(value: unknown): WorkBoardWidgetId[] {

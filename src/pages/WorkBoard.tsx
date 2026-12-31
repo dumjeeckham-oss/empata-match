@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PurchaseBoard } from "@/components/PurchaseBoard";
 import { useNavigate } from "react-router-dom";
 import { CalendarClock, CalendarDays, Check, ChevronLeft, ChevronRight, ExternalLink, GripVertical, Pencil, Plus, Search, Star, Trash2, UserRoundSearch, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -403,6 +404,10 @@ const WorkBoard = () => {
         <Badge variant="outline" className="ml-auto">{authUser?.email || "로그인 계정"}</Badge>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
+        <div style={{ order: widgetOrder.indexOf("purchases") }} onDragOver={event => event.preventDefault()} onDrop={() => void dropWidget("purchases")}>
+          <div draggable onDragStart={() => setDraggedWidget("purchases")} onDragEnd={() => setDraggedWidget(null)} className="flex cursor-move items-center gap-1 px-2 py-1 text-xs text-muted-foreground"><GripVertical className="h-4 w-4" />구매 보드 위치 이동</div>
+          <PurchaseBoard />
+        </div>
         <Card onDragEnd={() => setDraggedWidget(null)} onDragOver={(event) => event.preventDefault()} onDrop={() => void dropWidget("todos")} style={{ order: widgetOrder.indexOf("todos") }} className={cn("overflow-hidden cursor-move", draggedWidget === "todos" && "opacity-60")}>
           <CardHeader draggable onDragStart={() => setDraggedWidget("todos")} onDragEnd={() => setDraggedWidget(null)} className="p-4 sm:p-6 bg-muted/30"><CardTitle className="flex items-center justify-between text-lg"><span>✅ 할 일 목록</span><Badge variant="secondary">미완료 {todos.filter((todo) => !todo.completed).length}</Badge></CardTitle></CardHeader>
           <CardContent className="space-y-4 px-4 pt-5 sm:px-6">
