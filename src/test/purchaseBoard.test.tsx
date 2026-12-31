@@ -31,6 +31,7 @@ describe("비품 구매 보드", () => {
     fireEvent.change(screen.getByLabelText("구매 목적 *"), { target: { value: "사무용" } });
     fireEvent.click(screen.getByRole("button", { name: "구매 목록 추가" }));
     await waitFor(() => expect(state.add).toHaveBeenCalledWith("workPurchases", expect.objectContaining({ name: "새 비품", purpose: "사무용" })));
+    await screen.findByText("구매할 제품을 등록했습니다.");
     fireEvent.click(screen.getByRole("button", { name: "구매 완료 · 목록과 사진 삭제" }));
     await waitFor(() => expect(state.remove).toHaveBeenCalledWith("workPurchases/synthetic-product"));
     await waitFor(() => expect(screen.queryByAltText("합성 비품 참고 사진")).not.toBeInTheDocument());
