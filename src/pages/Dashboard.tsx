@@ -98,6 +98,13 @@ const Dashboard = () => {
   const monthlyStats = last6Months.map(month => {
     const monthStr = format(month, 'yyyy-MM');
     const monthEnd = format(endOfMonth(month), 'yyyy-MM-dd');
+    const registeredNames = users
+      .filter((user) => {
+        const registeredAt = parseDateValue(user.receiptDate || user.createdAt);
+        return registeredAt ? format(registeredAt, 'yyyy-MM') === monthStr : false;
+      })
+      .map((user) => user.name)
+      .filter(Boolean);
     const activeAtMonthEnd = users.filter((user) => {
       const contractPeriods = user.contractHistory?.length
         ? user.contractHistory
@@ -119,22 +126,26 @@ const Dashboard = () => {
       name: format(month, 'M월'),
       month: monthStr,
       서비스중: activeAtMonthEnd,
+      신규등록: registeredNames.length,
       계약해지: termCount,
       종결: termCount,
       인계: handCount,
       급여변경: salaryChangeCount,
       terminatedNames,
       handoverNames,
+      registeredNames,
     };
   });
 
   const monthlyStatsTable = monthlyStats.map(stat => ({
     month: stat.name,
+    registered: stat.신규등록,
     terminated: stat.종결,
     handover: stat.인계,
     salaryChanges: stat.급여변경,
     terminatedNames: stat.terminatedNames,
     handoverNames: stat.handoverNames,
+    registeredNames: stat.registeredNames,
   }));
 
   return (
@@ -180,7 +191,7 @@ const Dashboard = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">📊 월별 행정 현황 (서비스중/계약해지)</CardTitle>
+          <CardTitle className="text-lg flex items-center gap-2">📊 월별 행정 현황 (신규등록/서비스중/계약해지)</CardTitle>
         </CardHeader>
         <CardContent className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -193,6 +204,7 @@ const Dashboard = () => {
                   cursor={{ fill: '#f1f5f9' }}
                 />
                 <Legend />
+                <Bar dataKey="신규등록" name="신규등록 인원(당월)" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="서비스중" name="서비스중 이용자(월말)" fill="#16a34a" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="계약해지" name="계약해지 인원(당월)" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -210,6 +222,7 @@ const Dashboard = () => {
               <thead>
                 <tr className="border-b">
                   <th className="text-left py-2 px-3 font-semibold">월</th>
+                  <th className="text-center py-2 px-3 font-semibold">신규등록 인원</th>
                   <th className="text-center py-2 px-3 font-semibold">종결 인원</th>
                   <th className="text-center py-2 px-3 font-semibold">인계인수 건수</th>
                   <th className="text-center py-2 px-3 font-semibold">급여변경 건수</th>
@@ -219,6 +232,7 @@ const Dashboard = () => {
                 {monthlyStatsTable.map((stat, idx) => (
                   <tr key={idx} className="border-b hover:bg-muted/50">
                     <td className="py-2 px-3 font-medium">{stat.month}</td>
+                    <td className="text-center py-2 px-3"><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline disabled:text-foreground disabled:no-underline" disabled={!stat.registered} onClick={() => setSummaryModal({ title: `${stat.month} 신규등록 이용자`, names: stat.registeredNames })}>{stat.registered}</button></td>
                     <td className="text-center py-2 px-3"><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline disabled:text-foreground disabled:no-underline" disabled={!stat.terminated} onClick={() => setSummaryModal({ title: `${stat.month} 종결 이용자`, names: stat.terminatedNames })}>{stat.terminated}</button></td>
                     <td className="text-center py-2 px-3"><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline disabled:text-foreground disabled:no-underline" disabled={!stat.handover} onClick={() => setSummaryModal({ title: `${stat.month} 인계인수 이용자`, names: stat.handoverNames })}>{stat.handover}</button></td>
                     <td className="text-center py-2 px-3 font-semibold">{stat.salaryChanges}</td>
