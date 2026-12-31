@@ -16,19 +16,6 @@ import { getAdjacentPath, getSwipeDirection, shouldIgnoreSwipeTarget, type Swipe
 type NavItem = { path: string; label: string; icon: string; href?: string };
 type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
 
-const KPI_APP_URL = (() => {
-  const raw = String(import.meta.env.VITE_KPI_APP_URL ?? "").trim();
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" ? url.toString() : "";
-  } catch {
-    return "";
-  }
-})();
-
-const CASE_MANAGEMENT_SCALE_URL = "https://misty-glitter-abb5.dong100center.workers.dev/";
-
 const navGroups: NavGroup[] = [
   { id: "boards", label: "보드", icon: "🗂️", items: [
     { path: "/", label: "대시보드", icon: "📊" },
@@ -50,7 +37,7 @@ const navGroups: NavGroup[] = [
   ] },
   { id: "features", label: "기능", icon: "🧰", items: [
     { path: "/event-forms", label: "행사·교육 신청", icon: "📋" },
-    { path: "/case-management-scale", label: "사례관리 척도조사", icon: "📏", href: CASE_MANAGEMENT_SCALE_URL },
+    { path: "/case-management-scale", label: "사례관리 척도조사", icon: "📏" },
     { path: "/manual", label: "사용 매뉴얼", icon: "📘" },
     { path: "/healing", label: "동백 마음쉼터", icon: "🌺" },
   ] },
@@ -68,6 +55,7 @@ const preloadPath = (path: string) => {
     "/handovers": () => import("@/pages/Handovers"), "/salary-changes": () => import("@/pages/SalaryChanges"),
     "/new-user-reinfo": () => import("@/pages/NewUserReinfo"),
     "/event-forms": () => import("@/pages/EventForms"), "/manual": () => import("@/pages/Manual"), "/kpi": () => import("@/pages/Kpi"),
+    "/case-management-scale": () => import("@/pages/CaseManagementScale"),
     "/healing": () => import("@/pages/Healing"), "/healing/quotes": () => import("@/pages/QuoteAdmin"),
   };
   const loader = loaders[path];
@@ -184,8 +172,8 @@ const Layout = ({ renderWorkspace }: LayoutProps) => {
   if (role === "admin") {
     visibleNavGroups.find((group) => group.id === "management")?.items.push({ path: "/staff-management", label: "전담인력 관리", icon: "🧑‍💼" });
   }
-  if (canAccessKpiMenu && KPI_APP_URL) {
-    visibleNavGroups.find((group) => group.id === "features")?.items.push({ path: "/kpi", label: "2027 성과관리(KPI)", icon: "📈", href: KPI_APP_URL });
+  if (canAccessKpiMenu) {
+    visibleNavGroups.find((group) => group.id === "features")?.items.push({ path: "/kpi", label: "2027 성과관리(KPI)", icon: "📈" });
   }
   const visibleNavItems = flattenNavGroups(visibleNavGroups);
   const location = useLocation();
