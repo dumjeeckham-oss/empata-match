@@ -584,6 +584,7 @@ const WorkerManagement = () => {
 
     const payload = {
       ...form,
+      supportTypes: (form.supportTypes || []).filter((type) => type !== "목욕"),
       contractStatus: nextContractStatus,
       assignedUserIds: arrays.ids,
       assigned_users: arrays.ids,
@@ -1195,6 +1196,10 @@ const WorkerManagement = () => {
                       </p>
                     ) : null}
                   </div>
+                  <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                    <div><Label>주민등록번호</Label><Input value={form.residentNumber || ""} onChange={(e) => handleResidentNumberChange(e.target.value)} placeholder="000000-0000000" autoComplete="off" /></div>
+                    <div><Label>결제ID</Label><Input value={form.paymentId || ""} onChange={(e) => setForm((f) => ({ ...f, paymentId: e.target.value }))} placeholder="결제 ID" /></div>
+                  </div>
                   <div><Label>연락처 *</Label><Input id="worker-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="010-0000-0000" /></div>
                   <div>
                     <Label>성별</Label>
@@ -1221,7 +1226,7 @@ const WorkerManagement = () => {
                 <div className="space-y-2">
                   <Label>지원 가능 종류</Label>
                   <div className="flex flex-wrap gap-4">
-                    {SUPPORT_TYPES.map((t) => (
+                    {SUPPORT_TYPES.filter((t) => t !== "목욕").map((t) => (
                       <div key={t} className="flex items-center space-x-2">
                         <Checkbox
                           id={`support-${t}`}
@@ -1307,14 +1312,11 @@ const WorkerManagement = () => {
                 <div className="space-y-2">
                   <Label>추가 정보</Label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div><Label>주민등록번호</Label><Input value={form.residentNumber || ""} onChange={(e) => handleResidentNumberChange(e.target.value)} placeholder="000000-0000000" autoComplete="off" /></div>
-                    <div><Label>결제ID</Label><Input value={form.paymentId || ""} onChange={(e) => setForm((f) => ({ ...f, paymentId: e.target.value }))} placeholder="결제 ID" /></div>
                     <div className="flex items-center space-x-2"><Checkbox id="isForeigner" checked={form.isForeigner} onCheckedChange={(checked) => setForm((f) => ({ ...f, isForeigner: !!checked }))} /><Label htmlFor="isForeigner">외국인</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="hasF4" checked={form.hasF4} onCheckedChange={(checked) => setForm((f) => ({ ...f, hasF4: !!checked }))} /><Label htmlFor="hasF4">F4 여부</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="hasF5" checked={form.hasF5} onCheckedChange={(checked) => setForm((f) => ({ ...f, hasF5: !!checked }))} /><Label htmlFor="hasF5">F5 여부</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="canDrive" checked={form.canDrive} onCheckedChange={(checked) => setForm((f) => ({ ...f, canDrive: !!checked }))} /><Label htmlFor="canDrive">운전가능</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="animalAllergy" checked={form.animalAllergy} onCheckedChange={(checked) => setForm((f) => ({ ...f, animalAllergy: !!checked }))} /><Label htmlFor="animalAllergy">동물알러지</Label></div>
-                    <div className="flex items-center space-x-2"><Checkbox id="canSupportDiaper" checked={!!form.canSupportDiaper} onCheckedChange={(checked) => setForm((f) => ({ ...f, canSupportDiaper: !!checked }))} /><Label htmlFor="canSupportDiaper">기저귀 지원 가능</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="canSupportAdults" checked={!!form.canSupportAdults} onCheckedChange={(checked) => setForm((f) => ({ ...f, canSupportAdults: !!checked }))} /><Label htmlFor="canSupportAdults">성인 이용자 지원 가능</Label></div>
                     <div className="flex items-center space-x-2"><Checkbox id="canSupportMaleUsers" checked={!!form.canSupportMaleUsers} onCheckedChange={(checked) => setForm((f) => ({ ...f, canSupportMaleUsers: !!checked }))} /><Label htmlFor="canSupportMaleUsers">남성 이용자 지원 가능</Label></div>
                   </div>
@@ -1830,7 +1832,7 @@ const WorkerManagement = () => {
                     <div><p className="text-sm text-muted-foreground">경력</p><p className="font-medium">{detailTarget.experience || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">거주지역</p><p className="font-medium">{detailTarget.residenceArea || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">희망지역</p><p className="font-medium">{detailTarget.preferredArea || "미등록"}</p></div>
-                    <div><p className="text-sm text-muted-foreground">지원 가능 종류</p><p className="font-medium">{joinNonEmpty(detailTarget.supportTypes || [])}</p></div>
+                    <div><p className="text-sm text-muted-foreground">지원 가능 종류</p><p className="font-medium">{joinNonEmpty((detailTarget.supportTypes || []).filter((type) => type !== "목욕"))}</p></div>
                     <div className="md:col-span-2"><p className="text-sm text-muted-foreground">주소</p><p className="font-medium">{detailTarget.address || "미등록"}</p></div>
                     <div><p className="text-sm text-muted-foreground">운전 / 동물알러지</p><p className="font-medium">운전 {yesNo(detailTarget.canDrive)} · 동물알러지 {yesNo(detailTarget.animalAllergy)}</p></div>
                     <div><p className="text-sm text-muted-foreground">외국인 / 체류</p><p className="font-medium">{joinNonEmpty([detailTarget.isForeigner ? "외국인" : "", detailTarget.hasF4 ? "F4" : "", detailTarget.hasF5 ? "F5" : ""])}</p></div>

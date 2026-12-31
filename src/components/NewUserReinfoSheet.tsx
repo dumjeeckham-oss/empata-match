@@ -4,7 +4,7 @@ import "./NewUserReinfoSheet.css";
 export type ReinfoFields = {
   name: string; birthDate: string; gender: string; address: string; guardianName: string;
   guardianRelation: string; serviceStartDate: string; workerName: string; workerPhone: string;
-  voucherReference: string; disabilityType: string; serviceTypes: string;
+  voucherReference: string; copaymentAmount: string; disabilityType: string; serviceTypes: string;
   staffName: string; method: string; psychiatricExam: string; medication: string;
 };
 const box = (selected: boolean) => selected ? "☑" : "□";
@@ -51,7 +51,7 @@ export function NewUserReinfoSheet({ fields }: { fields: ReinfoFields }) {
       <aside className="reinfo-reference" aria-label="이용자 서비스 참고사항">
         <strong>참고사항</strong>
         <div>바우처구간{fields.voucherReference && `　${fields.voucherReference}`}</div>
-        <div>본인분담금</div>
+        <div>본인분담금{fields.copaymentAmount && `　${fields.copaymentAmount}`}</div>
         <div>장애유형{fields.disabilityType && `　${fields.disabilityType}`}</div>
         <div>서비스 종류{fields.serviceTypes && `　${fields.serviceTypes}`}</div>
         <div>활동지원사{(fields.workerName || fields.workerPhone) && `　${[fields.workerName, fields.workerPhone].filter(Boolean).join(" · ")}`}</div>

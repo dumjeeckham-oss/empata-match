@@ -77,6 +77,8 @@ export interface ServiceUser {
   isOwnPhone?: boolean;
   /** 주민등록번호는 문자열로 저장하여 앞자리 0과 하이픈을 보존한다. */
   residentNumber?: string;
+  /** 이용자 본인부담금 (원) */
+  copaymentAmount?: number;
   /** 본인 번호가 아닐 때 연락처 소유자와의 관계 */
   phoneOwnerRelation?: string;
   /** 본인 번호가 아닐 때 연락처 소유자 이름 */

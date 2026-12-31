@@ -107,7 +107,7 @@ function effectiveUserStatus(user: ServiceUser): string {
 
 const emptyUser: Omit<ServiceUser, "id" | "createdAt" | "updatedAt"> = {
 
-  name: "", age: 0, gender: "남성", phone: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherHours: VOUCHER_HOURS[1], additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
+  name: "", age: 0, gender: "남성", phone: "", isOwnPhone: true, phoneOwnerRelation: "", phoneOwnerName: "", disabilityType: "", secondaryDisabilityType: "", birthDate: "", disabilityDegree: "", voucherTier: 1, voucherTierLabel: "", voucherHours: VOUCHER_HOURS[1], copaymentAmount: undefined, additionalHours: 0, provinceAdditionalHours: 0, cityAdditionalHours: 0,
   requiredDays: "", requiredHours: "", supportTypes: [], environmentTags: [],
   familyMembers: "", address: "", preferredWorkerTraits: "", notes: "",
   contractStatus: "대기", serviceStartDate: "", resignationDate: "", guardianName: "", guardianRelation: "", guardianPhone: "",
@@ -238,6 +238,7 @@ const USER_PARTIAL_UPDATE_FIELDS = [
   { key: "voucherTier", label: "바우처구간", aliases: ["활동지원구간", "구간"], parse: partialParsers.number },
   { key: "voucherTierLabel", label: "바우처구간명", aliases: ["직접입력구간", "구간명", "바우처구간명"] },
   { key: "voucherHours", label: "바우처시간", aliases: ["월바우처시간", "기본시간", "월지원시간"], parse: partialParsers.number },
+  { key: "copaymentAmount", label: "본인부담금", aliases: ["본인분담금", "부담금액", "월본인부담금"], parse: partialParsers.number },
   { key: "additionalHours", label: "추가시간", aliases: ["추가 시간", "부가시간"], parse: partialParsers.number },
   { key: "provinceAdditionalHours", label: "시도 추가시간", aliases: ["시도추가시간", "시도시간"], parse: partialParsers.number },
   { key: "cityAdditionalHours", label: "시군구 추가시간", aliases: ["시군구추가시간", "시군구시간"], parse: partialParsers.number },
@@ -274,6 +275,7 @@ const USER_PREVIEW_COLUMNS: { key: FieldKey; label: string }[] = [
   { key: "age", label: "나이" },
   { key: "disabilityType", label: "장애유형" },
   { key: "address", label: "주소" },
+  { key: "copaymentAmount", label: "본인부담금" },
   { key: "assignedHelperName", label: "담당지원사" },
   { key: "assignedHelperPhone", label: "담당지원사연락처" },
   { key: "contractStatus", label: "계약상태" },
@@ -1297,6 +1299,7 @@ const UserManagement = () => {
       age: item.age,
       disabilityType: item.disabilityType,
       address: item.address,
+      copaymentAmount: item.copaymentAmount === undefined ? "" : `${item.copaymentAmount.toLocaleString("ko-KR")}원`,
       assignedHelperName: item.assignedHelperNames?.join(", "),
       assignedHelperPhone: item.assignedHelperPhones?.join(", "),
       contractStatus: item.contractStatus,
@@ -1816,7 +1819,7 @@ const UserManagement = () => {
 
   const downloadTemplate = () => {
     const template = [{
-      이름: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 바우처구간명: "",
+      이름: "", 나이: "", 성별: "남성", 연락처: "", 장애유형: "", 바우처구간: 1, 바우처구간명: "", 본인부담금: "",
       필요요일: "월,화,수", 필요시간: "09:00-12:00", 지원유형: "사회지원", 환경태그: "",
       가족구성원: "", 주소: "", 선호도: "", 담당활동지원사: "홍길동, 김철수", 담당지원사연락처: "",
       계약상태: "서비스중", 중단사유: "", 계약해지날짜: "", 최초서비스제공일: "2025-01-01",
@@ -2124,6 +2127,7 @@ const UserManagement = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div><Label>본인부담금 (원)</Label><Input type="number" min={0} step={1} value={form.copaymentAmount ?? ""} onChange={(e) => setForm((f) => ({ ...f, copaymentAmount: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0) }))} placeholder="예: 20000" /></div>
                   <div>
                     <Label>{form.voucherTier === 0 ? "기타 시간 직접 입력" : "바우처 기본시간"}</Label>
                     <Input type="number" min={0} value={form.voucherHours ?? VOUCHER_HOURS[form.voucherTier] ?? 0} onChange={(e) => setForm((f) => ({ ...f, voucherHours: Number(e.target.value) || 0 }))} />
@@ -2516,6 +2520,7 @@ const UserManagement = () => {
                             <div><span className="text-muted-foreground">장애유형</span><p className="truncate font-medium" title={disability}>{disability}</p></div>
                             <div><span className="text-muted-foreground">연락처</span><p className="font-medium text-primary"><a href={`tel:${user.phone}`} className="inline-flex max-w-full items-center gap-1 hover:underline" onClick={(event) => event.stopPropagation()}><PhoneCall className="h-3 w-3 shrink-0" />{formatUserContact(user)}</a></p></div>
                             <div><span className="text-muted-foreground">바우처</span><p className="font-medium">{formatVoucherTier(user)} / {getVoucherBaseHours(user) + getAdditionalHours(user)}시간</p></div>
+                            <div><span className="text-muted-foreground">본인부담금</span><p className="font-medium">{user.copaymentAmount === undefined ? "미등록" : `${user.copaymentAmount.toLocaleString("ko-KR")}원`}</p></div>
                             <div className="col-span-2"><span className="text-muted-foreground">담당 활동지원사</span><p className="truncate font-medium" title={helpers}>{helpers}</p></div>
                             <div className="col-span-2"><span className="text-muted-foreground">주소</span><p className="truncate font-medium" title={user.address || ""}>{user.address || "미등록"}</p></div>
                           </div>
@@ -2538,7 +2543,7 @@ const UserManagement = () => {
                       {[
                         "번호", "대상자명", "상태", "성별", "나이", "연락처", "장애유형", "바우처구간", "기본시간",
                         "시도추가", "시군구추가", "합산시간", "필요일", "필요시간", "주소", "최초접수", "최초서비스",
-                        "담당활동지원사", "지원사 연락처", "계약상태", "계약해지일", "작업",
+                        "본인부담금", "담당활동지원사", "지원사 연락처", "계약상태", "계약해지일", "작업",
                       ].map((heading) => (
                         <th key={heading} className="whitespace-nowrap border-r px-3 py-2 font-semibold last:border-r-0">{heading}</th>
                       ))}
@@ -2577,6 +2582,7 @@ const UserManagement = () => {
                           <td className="max-w-[260px] border-r px-3 py-2" title={user.address || ""}>{user.address || "미등록"}</td>
                           <td className="whitespace-nowrap border-r px-3 py-2">{user.receiptDate || "-"}</td>
                           <td className="whitespace-nowrap border-r px-3 py-2">{getFirstServiceStartDate(user) || "-"}</td>
+                          <td className="whitespace-nowrap border-r px-3 py-2 text-right">{user.copaymentAmount === undefined ? "-" : `${user.copaymentAmount.toLocaleString("ko-KR")}원`}</td>
                           <td className="max-w-[220px] border-r px-3 py-2" title={helpers}>{helpers}</td>
                           <td className="max-w-[220px] border-r px-3 py-2" title={helperPhones}>{helperPhones}</td>
                           <td className="whitespace-nowrap border-r px-3 py-2">{user.contractStatus || status}</td>

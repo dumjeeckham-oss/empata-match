@@ -33,6 +33,9 @@ export function getReinfoUserFields(user: ServiceUser, workers: Worker[]) {
     workerName: (names.length ? names : user.assignedHelperNames || []).join(", "),
     workerPhone: (phones.length ? phones : user.assignedHelperPhones || []).join(", "),
     voucherReference,
+    copaymentAmount: user.copaymentAmount === undefined || user.copaymentAmount === null || !Number.isFinite(Number(user.copaymentAmount))
+      ? ""
+      : `${Number(user.copaymentAmount).toLocaleString("ko-KR")}원`,
     disabilityType: [user.disabilityType, user.secondaryDisabilityType].filter(Boolean).join(" / "),
     serviceTypes: serviceTypes.length ? Array.from(new Set(serviceTypes)).join(" · ") : "",
   };

@@ -41,6 +41,7 @@ export type FieldKey =
   | "voucherTierLabel"
   | "voucherIncomeType"
   | "voucherHours"
+  | "copaymentAmount"
   | "additionalHours"
   | "requiredDays"
   | "requiredHours"
@@ -95,6 +96,7 @@ const HEADER_RULES: { field: FieldKey; patterns: RegExp[] }[] = [
   { field: "voucherTierLabel", patterns: [/^(?!.*소득).*바우처.*구간명/, /직접입력구간/, /^구간명$/] },
   { field: "voucherTier", patterns: [/^(?!.*소득).*바우처.*구간/, /^구간$/] },
   { field: "voucherHours", patterns: [/바우처.*시간/, /월바우처시간/, /기본시간/] },
+  { field: "copaymentAmount", patterns: [/본인부담금/, /본인분담금/, /부담금액/, /^copaymentAmount$/i, /^copay$/i] },
   { field: "additionalHours", patterns: [/추가시간/, /추가.*시간/] },
   { field: "requiredDays", patterns: [/필요요일/, /서비스요일/, /이용요일/] },
   { field: "requiredHours", patterns: [/필요시간/, /서비스시간/, /이용시간/] },
@@ -447,10 +449,16 @@ export function rowToServiceUser(
     voucherTierLabel,
     voucherIncomeType,
     voucherHours: Number(getCell(row, headerMap, "voucherHours")) || undefined,
+    copaymentAmount: (() => {
+      const raw = getCell(row, headerMap, "copaymentAmount").replace(/[,원\s]/g, "");
+      if (!raw) return undefined;
+      const amount = Number(raw);
+      return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+    })(),
     additionalHours: Number(getCell(row, headerMap, "additionalHours")) || 0,
     requiredDays: getCell(row, headerMap, "requiredDays"),
     requiredHours: getCell(row, headerMap, "requiredHours"),
-    supportTypes: splitList(getCell(row, headerMap, "supportTypes")),
+    supportTypes: splitList(getCell(row, headerMap, "supportTypes")).filter((type) => type !== "목욕"),
     environmentTags,
     familyMembers: getCell(row, headerMap, "familyMembers"),
     address: getCell(row, headerMap, "address"),
